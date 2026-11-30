@@ -54,6 +54,8 @@
     mode: "0644"
   become: true
   notify: Restart n8n
+  # Renders a secret; --diff would print it as diff context (#80).
+  diff: false
 
 - name: Render n8n Quadlet container unit
   ansible.builtin.template:
@@ -62,6 +64,8 @@
     mode: "0644"
   become: true
   notify: Restart n8n
+  # Renders a secret; --diff would print it as diff context (#80).
+  diff: false
 
 - name: Enable and start n8n-postgres.service
   ansible.builtin.systemd:

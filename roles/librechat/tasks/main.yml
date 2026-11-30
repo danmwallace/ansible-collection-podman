@@ -73,6 +73,8 @@
     mode: "0644"
   become: true
   notify: Restart librechat
+  # Renders a secret; --diff would print it as diff context (#80).
+  diff: false
 
 - name: Render librechat-meilisearch Quadlet container unit
   ansible.builtin.template:
@@ -81,6 +83,8 @@
     mode: "0644"
   become: true
   notify: Restart librechat
+  # Renders a secret; --diff would print it as diff context (#80).
+  diff: false
 
 - name: Render librechat-rag-api Quadlet container unit
   ansible.builtin.template:
@@ -89,6 +93,8 @@
     mode: "0644"
   become: true
   notify: Restart librechat
+  # Renders a secret; --diff would print it as diff context (#80).
+  diff: false
 
 - name: Render librechat env file
   ansible.builtin.template:

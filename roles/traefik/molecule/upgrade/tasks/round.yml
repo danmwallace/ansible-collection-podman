@@ -1,0 +1,86 @@
+---
+# One ../verify.yml round; traefik_upgrade_round holds the inputs and expectations.
+- name: "Record when the round starts ({{ traefik_upgrade_round.name }})"
+  ansible.builtin.command: date +%s.%N
+  register: traefik_upgrade_t0
+  changed_when: false
+
+- name: "Re-apply the traefik role ({{ traefik_upgrade_round.name }})"
+  ansible.builtin.include_role:
+    name: danmwallace.podman.traefik
+  vars:
+    traefik_hostname: traefik.test.local
+    traefik_version: "{{ traefik_upgrade_round.traefik_version }}"
+    traefik_cloudflare_api_token: "{{ traefik_upgrade_round.token }}"
+    traefik_cloudflare_email: test@test.local
+
+# A real play runs notified handlers before it ends; without this they would
+# only run once, after the last round.
+- name: "Run any handlers the role notified ({{ traefik_upgrade_round.name }})"
+  ansible.builtin.meta: flush_handlers
+
+# No route matches a bare IP, so a serving Traefik answers 404.
+- name: "Wait up to 60s for Traefik to serve on 443 ({{ traefik_upgrade_round.name }})"
+  ansible.builtin.uri:
+    url: https://127.0.0.1/
+    validate_certs: false
+    status_code: 404
+  register: traefik_upgrade_health
+  until: traefik_upgrade_health.status | default(0) == 404
+  retries: 30
+  delay: 2
+
+- name: "Record when the round ends ({{ traefik_upgrade_round.name }})"
+  ansible.builtin.command: date +%s.%N
+  register: traefik_upgrade_t1
+  changed_when: false
+
+- name: "List traefik container starts during the round ({{ traefik_upgrade_round.name }})"
+  ansible.builtin.command:
+    argv:
+      - podman
+      - events
+      - --stream=false
+      - --since={{ traefik_upgrade_t0.stdout }}
+      - --until={{ traefik_upgrade_t1.stdout }}
+      - --filter=type=container
+      - --filter=event=start
+      - --filter=container=traefik
+      - --format={{ '{{' }}.Name{{ '}}' }} {{ '{{' }}.TimeNano{{ '}}' }}
+  register: traefik_upgrade_events
+  changed_when: false
+
+- name: "Read the running container's image and environment ({{ traefik_upgrade_round.name }})"
+  ansible.builtin.command:
+    argv:
+      - podman
+      - inspect
+      - --format
+      - '{{ "{{" }}json .Config{{ "}}" }}'
+      - traefik
+  register: traefik_upgrade_inspect
+  changed_when: false
+
+- name: "Read the rendered traefik.container unit ({{ traefik_upgrade_round.name }})"
+  ansible.builtin.slurp:
+    src: /etc/containers/systemd/traefik.container
+  register: traefik_upgrade_unit
+
+- name: "Show the starts ({{ traefik_upgrade_round.name }})"
+  ansible.builtin.debug:
+    msg:
+      starts: "{{ traefik_upgrade_events.stdout_lines }}"
+      health_attempts: "{{ traefik_upgrade_health.attempts | default(1) }}"
+
+- name: "Assert the start count, image and environment ({{ traefik_upgrade_round.name }})"
+  vars:
+    traefik_upgrade_config: "{{ traefik_upgrade_inspect.stdout | from_json }}"
+  ansible.builtin.assert:
+    that:
+      - traefik_upgrade_events.stdout_lines | length == traefik_upgrade_round.expected_starts
+      - traefik_upgrade_config.Image == 'docker.io/library/traefik:' ~ traefik_upgrade_round.traefik_version
+      - ('CF_DNS_API_TOKEN=' ~ traefik_upgrade_round.token) in traefik_upgrade_config.Env
+      - traefik_upgrade_round.token not in (traefik_upgrade_unit.content | b64decode)
+    fail_msg: >-
+      traefik started {{ traefik_upgrade_events.stdout_lines | length }} time(s), expected
+      {{ traefik_upgrade_round.expected_starts }}; image {{ traefik_upgrade_config.Image }}.

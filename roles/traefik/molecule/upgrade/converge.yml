@@ -1,0 +1,35 @@
+---
+# Starts from the released 0.7.1 role, which puts CF_DNS_API_TOKEN in an
+# Environment= line of traefik.container, one Traefik release behind, so
+# verify.yml can apply this checkout over it the way a host upgrades.
+- name: Fetch danmwallace.podman 0.7.1 from Galaxy
+  hosts: localhost
+  gather_facts: false
+  vars:
+    traefik_upgrade_old_path: "{{ lookup('env', 'MOLECULE_EPHEMERAL_DIRECTORY') }}/old_collection"
+  tasks:
+    - name: Install danmwallace.podman 0.7.1 outside the collections path
+      ansible.builtin.command:
+        argv:
+          - ansible-galaxy
+          - collection
+          - install
+          - danmwallace.podman:==0.7.1
+          - --no-deps
+          - -p
+          - "{{ traefik_upgrade_old_path }}"
+        creates: "{{ traefik_upgrade_old_path }}/ansible_collections/danmwallace/podman/roles/traefik"
+
+- name: Converge
+  hosts: molecule
+  gather_facts: true
+  tasks:
+    # By path: the FQCN resolves to this checkout, and the point is the old role.
+    - name: Apply the 0.7.1 traefik role at the previous Traefik release
+      ansible.builtin.include_role:  # noqa: role-name[path]
+        name: "{{ lookup('env', 'MOLECULE_EPHEMERAL_DIRECTORY') }}/old_collection/ansible_collections/danmwallace/podman/roles/traefik"
+      vars:
+        traefik_hostname: traefik.test.local
+        traefik_version: v3.7.18
+        traefik_cloudflare_api_token: test-cloudflare-token-1  # molecule-test-only: fake value, not a real credential
+        traefik_cloudflare_email: test@test.local

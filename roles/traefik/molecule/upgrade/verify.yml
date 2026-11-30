@@ -1,0 +1,37 @@
+---
+# Each round re-applies this checkout's traefik role with changed inputs, then
+# counts the Podman "start" events for the traefik container during the round
+# (every unit start or restart emits exactly one, since Quadlet runs --rm),
+# checks that Traefik serves on 443, and checks which token the running
+# container got.
+- name: Verify
+  hosts: molecule
+  gather_facts: false
+  vars:
+    traefik_upgrade_rounds:
+      # The unit file changes (Environment= becomes EnvironmentFile=), so the
+      # handler restarts Traefik once to apply it.
+      - name: Token moves into traefik.env
+        traefik_version: v3.7.18
+        token: test-cloudflare-token-1  # molecule-test-only: fake value, not a real credential
+        expected_starts: 1
+      - name: Version bump
+        traefik_version: v3.7.19
+        token: test-cloudflare-token-1  # molecule-test-only: fake value, not a real credential
+        expected_starts: 1
+      - name: Unchanged re-run
+        traefik_version: v3.7.19
+        token: test-cloudflare-token-1  # molecule-test-only: fake value, not a real credential
+        expected_starts: 0
+      # Only traefik.env changes; its task must notify the restart.
+      - name: Token rotation
+        traefik_version: v3.7.19
+        token: test-cloudflare-token-2  # molecule-test-only: fake value, not a real credential
+        expected_starts: 1
+  tasks:
+    - name: Run each upgrade round
+      ansible.builtin.include_tasks: tasks/round.yml
+      loop: "{{ traefik_upgrade_rounds }}"
+      loop_control:
+        loop_var: traefik_upgrade_round
+        label: "{{ traefik_upgrade_round.name }}"

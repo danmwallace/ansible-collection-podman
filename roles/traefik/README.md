@@ -34,7 +34,7 @@ live reload.
 | `traefik_hostname` | str | yes | — | Hostname for the Traefik dashboard (e.g. `traefik.example.com`). |
 | `traefik_data_dir` | str | no | `/opt/podman/traefik` | Host directory for Traefik config files and Let's Encrypt data. |
 | `traefik_cloudflare_email` | str | yes | — | Cloudflare account email for the ACME DNS challenge (`CF_API_EMAIL` and the ACME account email). |
-| `traefik_cloudflare_api_token` | str | yes | — | Cloudflare DNS API token (`CF_DNS_API_TOKEN`, needs `Zone.DNS` write). **Supply from vault.** |
+| `traefik_cloudflare_api_token` | str | yes | — | Cloudflare DNS API token (`CF_DNS_API_TOKEN`, needs `Zone.DNS` write). **Supply from vault.** Rendered only into `{{ traefik_data_dir }}/traefik.env` (root, 0600). |
 | `traefik_https_bind_address` | str | no | `0.0.0.0` | Host address port 443 is published on. `0.0.0.0` (all interfaces) is for a public ingress; set a specific host address to narrow exposure. |
 
 ## Dependencies
@@ -68,18 +68,31 @@ set `traefik.*` labels on their Quadlet units.
 4. Renders the dynamic configuration from `dynamic_conf.yml.j2` to
    `{{ traefik_data_dir }}/conf.d/dynamic_conf.yml` (mode `0600`). Notifies
    `Restart traefik` on change.
-5. Writes `/etc/containers/systemd/proxy_network.network`, a minimal Quadlet network unit
+5. Renders `{{ traefik_data_dir }}/traefik.env` (root:root, mode `0600`) with
+   `CF_DNS_API_TOKEN`. The task sets `no_log: true` and `diff: false`, so the token
+   never reaches Ansible output. Notifies `Restart traefik` on change.
+6. Writes `/etc/containers/systemd/proxy_network.network`, a minimal Quadlet network unit
    labelled `managed_by=ansible` (mode `0644`).
-6. Renders `/etc/containers/systemd/traefik.container` from `traefik.container.j2`
+7. Renders `/etc/containers/systemd/traefik.container` from `traefik.container.j2`
    (mode `0644`): the image pin, published ports, config and socket mounts,
-   `SecurityLabelDisable=true`, the Cloudflare credentials as environment variables,
+   `SecurityLabelDisable=true`, `CF_API_EMAIL` plus `EnvironmentFile=` for the token,
    and the dashboard router labels. Notifies `Restart traefik` on change.
-7. Enables and starts `traefik.service` with `daemon_reload: true`.
+8. Enables and starts `traefik.service` with `daemon_reload: true`.
 
-A `Restart traefik` handler fires when the static config, dynamic config, or container
-unit changes, reloading the daemon and restarting `traefik.service`.
+A `Restart traefik` handler fires when the static config, dynamic config, environment
+file, or container unit changes, reloading the daemon and restarting `traefik.service`.
 
 ## Notes
+
+### Cloudflare token
+
+Up to 0.7.1 the token was an `Environment=` line in the world-readable
+`traefik.container`, so `--diff` printed it and any local user could read it there and in
+the generated `/run/systemd/generator/traefik.service` (#80 in
+danmwallace/ansible-collection-docker). From 0.7.2 it lives only in `traefik.env`. The
+first run after upgrading rewrites the unit and restarts Traefik once. That run's diff of
+`traefik.container` still shows the old token as a removed line, so run it without
+`--diff`, and rotate the token if it ever appeared in diff output.
 
 ### Published ports
 
