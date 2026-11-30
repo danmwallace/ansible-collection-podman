@@ -35,6 +35,34 @@
           - "'proxy_network.network' in rendered"
           - "('PublishPort=' ~ traefik_https_bind_address ~ ':443:443') in rendered"
           - "'PublishPort=443:443' not in rendered"
+          # The token lives in traefik.env, never in the 0644, diff-able unit (#80).
+          - "'test-token-not-for-production' not in rendered"
+          - "'CF_DNS_API_TOKEN' not in rendered"
+          - "'EnvironmentFile=/opt/podman/traefik/traefik.env' in rendered"
+
+    - name: Stat traefik.env
+      ansible.builtin.stat:
+        path: /opt/podman/traefik/traefik.env
+      register: traefik_env_stat
+
+    - name: Assert traefik.env is root-owned and 0600
+      ansible.builtin.assert:
+        that:
+          - traefik_env_stat.stat.exists
+          - traefik_env_stat.stat.mode == '0600'
+          - traefik_env_stat.stat.pw_name == 'root'
+          - traefik_env_stat.stat.gr_name == 'root'
+
+    - name: Read traefik.env
+      ansible.builtin.slurp:
+        src: /opt/podman/traefik/traefik.env
+      register: traefik_env_contents
+
+    - name: Assert traefik.env carries the Cloudflare token
+      ansible.builtin.assert:
+        that:
+          - "'CF_DNS_API_TOKEN=test-token-not-for-production' in (traefik_env_contents.content | b64decode).splitlines()"
+        quiet: true
 
     - name: Stat the proxy_network Quadlet network unit
       ansible.builtin.stat:

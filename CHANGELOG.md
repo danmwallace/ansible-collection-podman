@@ -7,6 +7,17 @@ and this collection adheres to [Semantic Versioning](https://semver.org/spec/v2.
 
 ## [Unreleased]
 
+## [0.7.2] - 2026-11-30
+
+### Security
+
+- `traefik`: the Cloudflare DNS token (`CF_DNS_API_TOKEN`) moves out of `traefik.container` into `{{ traefik_data_dir }}/traefik.env` (root:root, 0600), loaded with `EnvironmentFile=` (danmwallace/ansible-collection-docker#80). The old `Environment=` line put it in a 0644 unit file, in the generated `/run/systemd/generator/traefik.service`, and in every `--diff` run that changed the unit. The env file task sets `no_log: true` and `diff: false` and notifies `Restart traefik`. The first run after upgrading rewrites the unit and restarts Traefik once; its diff still shows the old token as a removed line, so run it without `--diff`. **Rotate the Cloudflare token** if it appeared in diff output.
+- `grimmory`, `librechat`, `n8n`, `semaphore`: every Quadlet unit template that renders a password, key or token sets `diff: false`, so `--diff` no longer prints those values (danmwallace/ansible-collection-docker#80). The rendered units are unchanged. They still carry the secrets in `Environment=` lines of 0644 files; moving them to env files, as `arcane` and now `traefik` do, is a follow-up.
+
+### Added
+
+- `traefik`: an `upgrade` molecule scenario that runs `traefik.service` under rootful Podman, starting from the 0.7.1 role from Galaxy. Each round counts the container's `start` events and checks that Traefik serves on 443 and runs with the expected image and token: moving the token to `traefik.env` (1 start), a version bump (1), an unchanged re-run (0) and a token rotation (1). The default scenario asserts the unit holds no token and `traefik.env` is root-owned 0600.
+
 ## [0.7.1] - 2026-11-26
 
 ### Fixed

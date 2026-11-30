@@ -1,0 +1,15 @@
+---
+- name: Prepare molecule instance
+  hosts: molecule
+  gather_facts: false
+  tasks:
+    - name: Install Python 3, sudo and Podman
+      ansible.builtin.raw: dnf install -y python3 sudo podman
+      changed_when: false
+
+    # Traefik's docker provider reads this socket.
+    - name: Ensure the rootful Podman socket is listening
+      ansible.builtin.systemd_service:
+        name: podman.socket
+        state: started
+        enabled: true
