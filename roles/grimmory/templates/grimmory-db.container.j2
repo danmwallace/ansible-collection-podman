@@ -10,8 +10,9 @@ Network=grimmory.network
 Volume={{ grimmory_data_dir }}/db:/var/lib/mysql:z
 Environment=MARIADB_DATABASE={{ grimmory_db_name }}
 Environment=MARIADB_USER={{ grimmory_db_user }}
-Environment=MARIADB_PASSWORD={{ grimmory_db_password }}
-Environment=MARIADB_ROOT_PASSWORD={{ grimmory_db_root_password }}
+# MARIADB_PASSWORD and MARIADB_ROOT_PASSWORD. Quadlet copies Environment= values
+# into the world-readable generated service, so secrets go in a 0600 root env file.
+EnvironmentFile={{ grimmory_data_dir }}/grimmory-db.env
 # MariaDB 11.x images no longer ship the mysql* compatibility symlinks, so
 # `mysqladmin ping` fails with "not found" and the container stays unhealthy.
 # healthcheck.sh is the official image's probe; --connect uses the unprivileged

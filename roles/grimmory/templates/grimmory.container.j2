@@ -12,9 +12,11 @@ Network=proxy_network.network
 Volume={{ grimmory_data_dir }}/data:/app/data:z
 Volume={{ grimmory_data_dir }}/bookdrop:/app/bookdrop:z
 Volume={{ grimmory_data_dir }}/books:/books:z
-Environment=DATABASE_URL=jdbc:mariadb://grimmory-db:3306/{{ grimmory_db_name }}?user={{ grimmory_db_user }}&password={{ grimmory_db_password }}
 Environment=DATABASE_USERNAME={{ grimmory_db_user }}
-Environment=DATABASE_PASSWORD={{ grimmory_db_password }}
+# DATABASE_URL (it embeds the password) and DATABASE_PASSWORD. Quadlet copies
+# Environment= values into the world-readable generated service, so secrets go
+# in a 0600 root env file.
+EnvironmentFile={{ grimmory_data_dir }}/grimmory.env
 Environment=USER_ID={{ grimmory_app_uid }}
 Environment=GROUP_ID={{ grimmory_app_gid }}
 Environment=TZ={{ grimmory_timezone }}

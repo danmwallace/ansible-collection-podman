@@ -42,7 +42,7 @@ left as `""` render empty and fall back to LibreChat's own defaults.
 | Variable | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `librechat_hostname` | str | yes | — | Hostname for the LibreChat web interface (e.g. chat.example.com). |
-| `librechat_data_dir` | str | no | `/opt/podman/librechat` | Host base directory for all LibreChat data volumes. |
+| `librechat_data_dir` | str | no | `/opt/podman/librechat` | Host base directory for all LibreChat data volumes. `librechat.env` (`0640 root:root`) and the sidecar secrets files `librechat-vectordb.env`, `librechat-meilisearch.env` and `librechat-rag-api.env` (`0600 root:root`) sit beside them. |
 | `librechat_port` | int | no | `3080` | Port the LibreChat API container listens on (used for Traefik load balancer config). |
 | `librechat_api_image` | str | no | `ghcr.io/librechat-ai/librechat:v0.8.9` | Container image for the LibreChat API service. |
 | `librechat_mongo_uri` | str | yes | — | MongoDB connection URI for LibreChat. **Supply from vault.** |
@@ -135,23 +135,29 @@ None declared in `meta/main.yml`. Practically, the host needs Podman, the
 5. **Renders `librechat.yaml`** into `librechat_data_dir` (`0644`).
 6. **Deploys the `librechat.network` Quadlet unit** to
    `/etc/containers/systemd/librechat.network`.
-7. **Renders `librechat-vectordb.container`** (pgvector image, Postgres env, `vectordb/`
-   volume).
-8. **Renders `librechat-meilisearch.container`** (Meilisearch image, master key,
-   `meilisearch/` volume, `MEILI_UPGRADE_DB` when `librechat_meilisearch_upgrade_db`).
-9. **Renders `librechat-rag-api.container`** (wired to `librechat-vectordb`, `RAG_PORT`
-   8000).
-10. **Renders `librechat.env`** into `librechat_data_dir` (`0640`, root; task runs with
+7. **Renders the sidecar env files** into `librechat_data_dir` (`0600 root:root`,
+   `no_log`, `diff: false`): `librechat-vectordb.env` (`POSTGRES_PASSWORD`),
+   `librechat-meilisearch.env` (`MEILI_MASTER_KEY`) and `librechat-rag-api.env`
+   (`POSTGRES_PASSWORD`, `MEILI_MASTER_KEY`, and `RAG_AZURE_OPENAI_API_KEY` or
+   `OPENAI_API_KEY` for the selected embeddings provider).
+8. **Renders `librechat-vectordb.container`** (pgvector image, Postgres DB/user,
+   `EnvironmentFile=` for the password, `vectordb/` volume).
+9. **Renders `librechat-meilisearch.container`** (Meilisearch image, `EnvironmentFile=`
+   for the master key, `meilisearch/` volume, `MEILI_UPGRADE_DB` when
+   `librechat_meilisearch_upgrade_db`).
+10. **Renders `librechat-rag-api.container`** (wired to `librechat-vectordb`, `RAG_PORT`
+    8000, embeddings settings, `EnvironmentFile=` for its secrets).
+11. **Renders `librechat.env`** into `librechat_data_dir` (`0640`, root; task runs with
     `no_log` because it contains every secret).
-11. **Renders `librechat-api.container`** (both networks, Traefik labels, config/images/
+12. **Renders `librechat-api.container`** (both networks, Traefik labels, config/images/
     logs volumes, optional Obsidian mount, `EnvironmentFile=librechat.env`).
-12. **Enables and starts `librechat-vectordb.service`** with a `daemon_reload` so new
+13. **Enables and starts `librechat-vectordb.service`** with a `daemon_reload` so new
     Quadlet units are generated.
-13. **Enables and starts `librechat-meilisearch.service`**.
-14. **Enables and starts `librechat-rag-api.service`**.
-15. **Enables and starts `librechat-api.service`**.
+14. **Enables and starts `librechat-meilisearch.service`**.
+15. **Enables and starts `librechat-rag-api.service`**.
+16. **Enables and starts `librechat-api.service`**.
 
-Any change to a Quadlet unit, `librechat.yaml`, or `librechat.env` notifies the
+Any change to a Quadlet unit, an env file, or `librechat.yaml` notifies the
 `Restart librechat` handler, which restarts all four services in order (vectordb ->
 meilisearch -> rag-api -> api) with a `daemon_reload`.
 
@@ -189,10 +195,20 @@ supported range (e.g. v1.53 -> v1.57) are fine; v1.50 fixed a migration failure 
 - **vectordb (pgvector) data directory** is created `0700` and its ownership is left to `initdb`
   (uid 999); the postgres entrypoint runs `chmod 0700` on every start, so any other mode
   would show as a change on every run.
+- **Secrets are in env files, not the units.** Quadlet copies every `Environment=`
+  value into the generated `/run/systemd/generator/<name>.service`, which is `0644` and
+  readable by any local user (`systemctl cat <name>`), so making the `.container` file
+  `0600` would not hide anything. Up to 0.7.2 the passwords and keys were `Environment=`
+  lines; from 0.7.3 they live only in `librechat-vectordb.env`, `librechat-meilisearch.env` and `librechat-rag-api.env` (`0600 root:root`, rendered with `no_log`
+  and `diff: false`), which the units read with `EnvironmentFile=`; Podman receives
+  them as `--env-file`. The first run after upgrading rewrites the env files and units and
+  restarts each of the four services once (the `Restart librechat` handler). The unit tasks keep `diff: false` so that run's `--diff` does not
+  print the old secrets as removed lines.
 - **RAG API embeddings.** `librechat-rag-api.container` renders `EMBEDDINGS_PROVIDER`,
-  `EMBEDDINGS_MODEL` and `RAG_USE_FULL_CONTEXT`, plus `RAG_AZURE_OPENAI_API_KEY`,
-  `RAG_AZURE_OPENAI_ENDPOINT` and `RAG_AZURE_OPENAI_API_VERSION` when the provider is
-  `azure`, or `OPENAI_API_KEY` when it is `openai`. Leaving `librechat_embeddings_provider`
+  `EMBEDDINGS_MODEL` and `RAG_USE_FULL_CONTEXT`, plus `RAG_AZURE_OPENAI_ENDPOINT` and
+  `RAG_AZURE_OPENAI_API_VERSION` when the provider is `azure`. The matching API key
+  (`RAG_AZURE_OPENAI_API_KEY` for `azure`, `OPENAI_API_KEY` for `openai`) goes in
+  `librechat-rag-api.env`. Leaving `librechat_embeddings_provider`
   empty makes the RAG API default to OpenAI and fail at start with "Missing credentials".
 - **Image pins.** All four images are pinned to release tags; bump them deliberately and
   read the upgrade section above first.

@@ -10,7 +10,9 @@ Network=semaphore.network
 Volume={{ semaphore_data_dir }}/postgres:/var/lib/postgresql/data:z
 Environment=POSTGRES_DB={{ semaphore_postgres_db }}
 Environment=POSTGRES_USER={{ semaphore_postgres_user }}
-Environment=POSTGRES_PASSWORD={{ semaphore_postgres_password }}
+# POSTGRES_PASSWORD. Quadlet copies Environment= values into the world-readable
+# generated service, so the secret goes in a 0600 root env file.
+EnvironmentFile={{ semaphore_data_dir }}/semaphore-postgres.env
 HealthCmd=pg_isready -U {{ semaphore_postgres_user }}
 HealthInterval=5s
 HealthTimeout=3s

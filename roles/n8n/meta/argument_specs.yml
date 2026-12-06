@@ -14,7 +14,8 @@ argument_specs:
         description: >-
           Host base directory for n8n data, Postgres data, and local files. The postgres/
           subdirectory is created 0700 with ownership left to the container (the image's postgres
-          user, uid 999); data/ and local-files/ are 0755 owned by uid 1000.
+          user, uid 999); data/ and local-files/ are 0755 owned by uid 1000. The secrets files
+          n8n.env and n8n-postgres.env (0600 root:root) sit here too.
       n8n_encryption_key:
         type: str
         required: true

@@ -25,7 +25,7 @@ The Grimmory container joins both the role-private `grimmory` Quadlet network an
 | `grimmory_image_tag` | str | no | `v3.5.0` | Grimmory image tag. Pin to a release tag in production. |
 | `grimmory_db_image` | str | no | `docker.io/library/mariadb` | MariaDB container image. |
 | `grimmory_db_image_tag` | str | no | `11.8.9` | MariaDB image tag. |
-| `grimmory_data_dir` | str | no | `/opt/podman/grimmory` | Host base directory for Grimmory data, books, bookdrop, and MariaDB volumes. |
+| `grimmory_data_dir` | str | no | `/opt/podman/grimmory` | Host base directory for Grimmory data, books, bookdrop, and MariaDB volumes. `grimmory.env` and `grimmory-db.env` (the secrets, `0600 root:root`) sit beside them. |
 | `grimmory_nfs_mountpoint` | str | no | `/mnt/nfs/books` | Host path where the NFS books share is mounted. |
 | `grimmory_app_uid` | int | no | `1000` | UID the Grimmory container process runs as (`APP_USER_ID`). |
 | `grimmory_app_gid` | int | no | `1000` | GID the Grimmory container process runs as (`APP_GROUP_ID`). |
@@ -63,13 +63,14 @@ None declared in `meta/main.yml`. In practice the target host needs:
 2. Ensures `nfs-utils` is installed.
 3. Creates the NFS mount point at `grimmory_nfs_mountpoint` (default `/mnt/nfs/books`) with mode `0755`.
 4. Mounts the NFS books share (`grimmory_nfs_server:grimmory_nfs_path`) at `grimmory_nfs_mountpoint` using `fstype: nfs4` and `opts: defaults,_netdev,nofail`.
-5. Deploys the `grimmory.network` Quadlet network unit to `/etc/containers/systemd/grimmory.network`.
-6. Renders `grimmory-db.container.j2` to `/etc/containers/systemd/grimmory-db.container`. Changes trigger the `Restart grimmory-db` handler.
-7. Enables and starts `grimmory-db.service` via systemd with `daemon_reload: true`.
-8. Renders `grimmory.container.j2` to `/etc/containers/systemd/grimmory.container`. Changes trigger the `Restart grimmory` handler.
-9. Enables and starts `grimmory.service` via systemd with `daemon_reload: true`.
+5. Renders the secrets into `grimmory_data_dir`: `grimmory-db.env` (`MARIADB_PASSWORD`, `MARIADB_ROOT_PASSWORD`) and `grimmory.env` (`DATABASE_URL`, `DATABASE_PASSWORD`), both `0600 root:root`, with `no_log` and `diff: false`. Changes trigger `Restart grimmory-db` and `Restart grimmory` respectively.
+6. Deploys the `grimmory.network` Quadlet network unit to `/etc/containers/systemd/grimmory.network`.
+7. Renders `grimmory-db.container.j2` to `/etc/containers/systemd/grimmory-db.container` (non-secret env plus `EnvironmentFile=` for `grimmory-db.env`). Changes trigger the `Restart grimmory-db` handler.
+8. Enables and starts `grimmory-db.service` via systemd with `daemon_reload: true`.
+9. Renders `grimmory.container.j2` to `/etc/containers/systemd/grimmory.container` (non-secret env plus `EnvironmentFile=` for `grimmory.env`). Changes trigger the `Restart grimmory` handler.
+10. Enables and starts `grimmory.service` via systemd with `daemon_reload: true`.
 
-The `Restart grimmory-db` handler runs `systemctl restart grimmory-db.service` with `daemon_reload: true` when the database Quadlet unit changes; `Restart grimmory` does the same for `grimmory.service`.
+The `Restart grimmory-db` handler runs `systemctl restart grimmory-db.service` with `daemon_reload: true` when the database env file or Quadlet unit changes; `Restart grimmory` does the same for `grimmory.service`. `grimmory.service` has `Requires=grimmory-db.service`, so systemd also restarts it whenever `grimmory-db.service` restarts. A run that changes both units (such as the first run after upgrading to 0.7.3) therefore restarts Grimmory twice.
 
 ## Notes
 
@@ -78,7 +79,16 @@ The `Restart grimmory-db` handler runs `systemctl restart grimmory-db.service` w
   entrypoint chowns that directory to its own `mysql` user on every start, so forcing any
   other owner makes the play report a change on every run, and baking in a uid would break
   idempotency if the image ever changed it.
-- **Container env names.** The unit passes `DATABASE_USERNAME`, `DATABASE_PASSWORD`,
+- **Secrets are in env files, not the units.** Quadlet copies every `Environment=`
+  value into the generated `/run/systemd/generator/<name>.service`, which is `0644` and
+  readable by any local user (`systemctl cat <name>`), so making the `.container` file
+  `0600` would not hide anything. Up to 0.7.2 the passwords and keys were `Environment=`
+  lines; from 0.7.3 they live only in `grimmory-db.env` and `grimmory.env` (`0600 root:root`, rendered with `no_log`
+  and `diff: false`), which the units read with `EnvironmentFile=`; Podman receives
+  them as `--env-file`. The first run after upgrading rewrites the env files and units and
+  restarts both services. The unit tasks keep `diff: false` so that run's `--diff` does not
+  print the old secrets as removed lines.
+- **Container env names.** The container gets `DATABASE_USERNAME`, `DATABASE_PASSWORD`,
   `USER_ID` and `GROUP_ID`, the names upstream reads (earlier releases used `DB_USER`,
   `DB_PASSWORD`, `APP_USER_ID`, `APP_GROUP_ID`, which Grimmory ignores).
 **Listen port.** Grimmory 3.3.0 renamed the listen-port env var from `BOOKLORE_PORT` to `SERVER_PORT` (the old name still works as a fallback). The default is unchanged at `6060`, which is what the Traefik `loadbalancer.server.port` label assumes, so the role sets neither variable. If you ever set `SERVER_PORT` in the unit, change the label to match.

@@ -15,6 +15,8 @@ argument_specs:
           Host base directory for all LibreChat data volumes. The vectordb/ subdirectory is
           created 0700 with ownership left to the container (the pgvector image's postgres user,
           uid 999); images/ and logs/ are 0755 owned by uid 1000, meilisearch/ is 0755 root.
+          librechat.env (0640 root:root) and the sidecar secrets files librechat-vectordb.env,
+          librechat-meilisearch.env and librechat-rag-api.env (0600 root:root) sit here too.
       librechat_port:
         type: int
         default: 3080

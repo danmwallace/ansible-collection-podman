@@ -44,6 +44,32 @@
     mode: "0644"
   become: true
 
+# Secrets live here, not in Environment= lines: Quadlet copies those into the
+# generated /run/systemd/generator/*.service, which any local user can read (#74).
+- name: Deploy semaphore-postgres environment file
+  ansible.builtin.template:
+    src: semaphore-postgres.env.j2
+    dest: "{{ semaphore_data_dir }}/semaphore-postgres.env"
+    owner: root
+    group: root
+    mode: "0600"
+  become: true
+  no_log: true
+  diff: false
+  notify: Restart semaphore-postgres
+
+- name: Deploy semaphore environment file
+  ansible.builtin.template:
+    src: semaphore.env.j2
+    dest: "{{ semaphore_data_dir }}/semaphore.env"
+    owner: root
+    group: root
+    mode: "0600"
+  become: true
+  no_log: true
+  diff: false
+  notify: Restart semaphore
+
 - name: Deploy semaphore-postgres Quadlet container unit
   ansible.builtin.template:
     src: semaphore-postgres.container.j2
@@ -51,7 +77,8 @@
     mode: "0644"
   become: true
   notify: Restart semaphore-postgres
-  # Renders a secret; --diff would print it as diff context (#80).
+  # The unit no longer renders secrets (#74), but the one it replaces did, so
+  # --diff on the upgrade run would print them as removed lines.
   diff: false
 
 - name: Deploy semaphore Quadlet container unit
@@ -61,7 +88,8 @@
     mode: "0644"
   become: true
   notify: Restart semaphore
-  # Renders a secret; --diff would print it as diff context (#80).
+  # The unit no longer renders secrets (#74), but the one it replaces did, so
+  # --diff on the upgrade run would print them as removed lines.
   diff: false
 
 - name: Enable and start semaphore-postgres.service

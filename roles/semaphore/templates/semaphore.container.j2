@@ -16,15 +16,15 @@ Environment=SEMAPHORE_DB_DIALECT=postgres
 Environment=SEMAPHORE_DB_HOST=semaphore-postgres
 Environment=SEMAPHORE_DB_NAME={{ semaphore_postgres_db }}
 Environment=SEMAPHORE_DB_USER={{ semaphore_postgres_user }}
-Environment=SEMAPHORE_DB_PASS={{ semaphore_postgres_password }}
 Environment=PGSSLMODE=disable
 Environment=SEMAPHORE_ADMIN={{ semaphore_admin }}
-Environment=SEMAPHORE_ADMIN_PASSWORD={{ semaphore_admin_password }}
 Environment=SEMAPHORE_ADMIN_NAME={{ semaphore_admin_name }}
 Environment=SEMAPHORE_ADMIN_EMAIL={{ semaphore_admin_email }}
-Environment=SEMAPHORE_ACCESS_KEY_ENCRYPTION={{ semaphore_access_key_encryption }}
-Environment=SEMAPHORE_COOKIE_HASH={{ semaphore_cookie_hash }}
-Environment=SEMAPHORE_COOKIE_ENCRYPTION={{ semaphore_cookie_encryption }}
+# SEMAPHORE_DB_PASS, SEMAPHORE_ADMIN_PASSWORD, SEMAPHORE_ACCESS_KEY_ENCRYPTION,
+# SEMAPHORE_COOKIE_HASH and SEMAPHORE_COOKIE_ENCRYPTION. Quadlet copies
+# Environment= values into the world-readable generated service, so secrets go
+# in a 0600 root env file.
+EnvironmentFile={{ semaphore_data_dir }}/semaphore.env
 Environment=SEMAPHORE_TMP_PATH={{ semaphore_playbook_path | default(semaphore_tmp_path) }}
 Environment=ANSIBLE_HOST_KEY_CHECKING={{ semaphore_ansible_host_key_checking }}
 Label=traefik.enable=true
