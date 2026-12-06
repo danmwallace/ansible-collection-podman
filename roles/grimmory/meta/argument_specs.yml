@@ -30,6 +30,7 @@ argument_specs:
         description: Grimmory container image.
       grimmory_image_tag:
         type: str
+        # renovate: datasource=docker depName=ghcr.io/grimmory-tools/grimmory
         default: v3.5.1
         description: Grimmory image tag. Pin to a release tag in production.
       grimmory_db_image:
@@ -38,6 +39,7 @@ argument_specs:
         description: MariaDB container image.
       grimmory_db_image_tag:
         type: str
+        # renovate: datasource=docker depName=docker.io/library/mariadb
         default: "11.8.10"
         description: MariaDB image tag.
       grimmory_data_dir:

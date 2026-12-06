@@ -15,5 +15,6 @@ argument_specs:
       it_tools_version:
         type: str
         required: false
+        # renovate: datasource=docker depName=docker.io/corentinth/it-tools versioning=regex:^(?<major>\d+)\.(?<minor>\d+)\.(?<patch>\d+)-[0-9a-f]+$
         default: "2024.10.22-7ca5933"
         description: Image tag for the it-tools container image.

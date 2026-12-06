@@ -6,6 +6,7 @@ argument_specs:
     options:
       semaphore_version:
         type: str
+        # renovate: datasource=docker depName=docker.io/semaphoreui/semaphore
         default: v2.20.23
         description: Semaphore image tag (e.g. v2.20.23).
       semaphore_hostname:
