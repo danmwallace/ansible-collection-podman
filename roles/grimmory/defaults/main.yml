@@ -2,10 +2,10 @@
 ---
 grimmory_image: ghcr.io/grimmory-tools/grimmory
 # renovate: datasource=docker depName=ghcr.io/grimmory-tools/grimmory
-grimmory_image_tag: v3.5.0
+grimmory_image_tag: v3.5.1
 grimmory_db_image: docker.io/library/mariadb
 # renovate: datasource=docker depName=docker.io/library/mariadb
-grimmory_db_image_tag: "11.8.9"
+grimmory_db_image_tag: "11.8.10"
 
 grimmory_data_dir: /opt/podman/grimmory
 grimmory_nfs_mountpoint: /mnt/nfs/books
