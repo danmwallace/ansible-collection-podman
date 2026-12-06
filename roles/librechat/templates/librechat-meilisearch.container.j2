@@ -10,7 +10,9 @@ Network=librechat.network
 Volume={{ librechat_data_dir }}/meilisearch:/meili_data:z
 Environment=MEILI_HOST=http://librechat-meilisearch:7700
 Environment=MEILI_NO_ANALYTICS=true
-Environment=MEILI_MASTER_KEY={{ librechat_meili_master_key }}
+# MEILI_MASTER_KEY. Quadlet copies Environment= values into the world-readable
+# generated service, so the secret goes in a 0600 root env file.
+EnvironmentFile={{ librechat_data_dir }}/librechat-meilisearch.env
 {% if librechat_meilisearch_upgrade_db | bool %}
 Environment=MEILI_UPGRADE_DB=true
 {% endif %}

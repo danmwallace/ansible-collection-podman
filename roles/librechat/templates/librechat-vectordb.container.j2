@@ -10,7 +10,9 @@ Network=librechat.network
 Volume={{ librechat_data_dir }}/vectordb:/var/lib/postgresql/data:z
 Environment=POSTGRES_DB={{ librechat_vectordb_postgres_db }}
 Environment=POSTGRES_USER={{ librechat_vectordb_postgres_user }}
-Environment=POSTGRES_PASSWORD={{ librechat_vectordb_postgres_password }}
+# POSTGRES_PASSWORD. Quadlet copies Environment= values into the world-readable
+# generated service, so the secret goes in a 0600 root env file.
+EnvironmentFile={{ librechat_data_dir }}/librechat-vectordb.env
 
 [Service]
 Restart=always

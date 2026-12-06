@@ -52,7 +52,8 @@
           - "'grimmory.network' in rendered"
           - "'grimmory-db' in rendered"
           - "'Environment=DATABASE_USERNAME=grimmory' in rendered"
-          - "'Environment=DATABASE_PASSWORD=test-db-pass' in rendered"  # molecule-test-only: fake value, not a real credential
+          - "'test-db-pass' not in rendered"  # molecule-test-only: fake value, not a real credential
+          - "'EnvironmentFile=/opt/podman/grimmory/grimmory.env' in rendered"
           - "'Environment=USER_ID=1000' in rendered"
           - "'Environment=GROUP_ID=1000' in rendered"
           - "'Environment=DB_USER=' not in rendered"
@@ -72,6 +73,9 @@
           - "'HealthCmd=healthcheck.sh --connect --innodb_initialized' in rendered"
           - "'HealthCmd=mysqladmin' not in rendered"
           - "'test-root-pass' not in (rendered | regex_findall('HealthCmd=.*') | join(' '))"  # molecule-test-only: fake value, not a real credential
+          - "'test-root-pass' not in rendered"  # molecule-test-only: fake value, not a real credential
+          - "'test-db-pass' not in rendered"  # molecule-test-only: fake value, not a real credential
+          - "'EnvironmentFile=/opt/podman/grimmory/grimmory-db.env' in rendered"
 
     - name: Stat grimmory data directories
       ansible.builtin.stat:
@@ -95,3 +99,52 @@
         that:
           - db_dir.stat.mode == '0755'
           - grimmory_db_uid is not defined
+
+    # Secrets live in root-owned 0600 env files, never in the 0644 units that
+    # Quadlet copies into the world-readable /run/systemd/generator (#74).
+    - name: Stat the grimmory env files
+      ansible.builtin.stat:
+        path: "/opt/podman/grimmory/{{ item }}"
+      register: grimmory_env_stats
+      loop:
+        - grimmory-db.env
+        - grimmory.env
+
+    - name: Assert the grimmory env files are root-owned and 0600
+      ansible.builtin.assert:
+        that:
+          - item.stat.exists
+          - item.stat.mode == '0600'
+          - item.stat.pw_name == 'root'
+          - item.stat.gr_name == 'root'
+      loop: "{{ grimmory_env_stats.results }}"
+      loop_control:
+        label: "{{ item.item }}"
+
+    - name: Read the grimmory env files
+      ansible.builtin.slurp:
+        src: "/opt/podman/grimmory/{{ item }}"
+      register: grimmory_env_contents
+      loop:
+        - grimmory-db.env
+        - grimmory.env
+
+    - name: Assert grimmory-db.env carries its secrets
+      vars:
+        env_file: "{{ grimmory_env_contents.results | selectattr('item', 'equalto', 'grimmory-db.env') | first }}"
+        env_lines: "{{ (env_file.content | b64decode).splitlines() }}"
+      ansible.builtin.assert:
+        that:
+          - "'MARIADB_PASSWORD=test-db-pass' in env_lines"  # molecule-test-only: fake value, not a real credential
+          - "'MARIADB_ROOT_PASSWORD=test-root-pass' in env_lines"  # molecule-test-only: fake value, not a real credential
+        quiet: true
+
+    - name: Assert grimmory.env carries its secrets
+      vars:
+        env_file: "{{ grimmory_env_contents.results | selectattr('item', 'equalto', 'grimmory.env') | first }}"
+        env_lines: "{{ (env_file.content | b64decode).splitlines() }}"
+      ansible.builtin.assert:
+        that:
+          - "'DATABASE_URL=jdbc:mariadb://grimmory-db:3306/grimmory?user=grimmory&password=test-db-pass' in env_lines"  # molecule-test-only
+          - "'DATABASE_PASSWORD=test-db-pass' in env_lines"  # molecule-test-only: fake value, not a real credential
+        quiet: true

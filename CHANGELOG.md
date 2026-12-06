@@ -7,6 +7,18 @@ and this collection adheres to [Semantic Versioning](https://semver.org/spec/v2.
 
 ## [Unreleased]
 
+## [0.7.3] - 2026-12-06
+
+### Security
+
+- `grimmory`, `librechat`, `n8n`, `semaphore`: passwords and keys move out of `Environment=` lines in the Quadlet units into root-owned `0600` env files in each role's data dir, loaded with `EnvironmentFile=` (#74). Quadlet copies `Environment=` values into the generated `/run/systemd/generator/*.service`, so these secrets were readable by any local user there and in the `0644` units under `/etc/containers/systemd/`. The env file tasks set `no_log: true` and `diff: false`. The unit tasks keep `diff: false`, so the upgrade run's `--diff` does not print the old values as removed lines. Non-secret settings stay in `Environment=`.
+  - `grimmory`: `grimmory-db.env` (`MARIADB_PASSWORD`, `MARIADB_ROOT_PASSWORD`) and `grimmory.env` (`DATABASE_URL`, which embeds the password, and `DATABASE_PASSWORD`).
+  - `librechat`: `librechat-vectordb.env` (`POSTGRES_PASSWORD`), `librechat-meilisearch.env` (`MEILI_MASTER_KEY`) and `librechat-rag-api.env` (`POSTGRES_PASSWORD`, `MEILI_MASTER_KEY`, and `RAG_AZURE_OPENAI_API_KEY` or `OPENAI_API_KEY`). The API's existing `librechat.env` is unchanged.
+  - `n8n`: `n8n-postgres.env` (`POSTGRES_PASSWORD`) and `n8n.env` (`N8N_ENCRYPTION_KEY`, `DB_POSTGRESDB_PASSWORD`).
+  - `semaphore`: `semaphore-postgres.env` (`POSTGRES_PASSWORD`) and `semaphore.env` (`SEMAPHORE_DB_PASS`, `SEMAPHORE_ADMIN_PASSWORD`, `SEMAPHORE_ACCESS_KEY_ENCRYPTION`, `SEMAPHORE_COOKIE_HASH`, `SEMAPHORE_COOKIE_ENCRYPTION`).
+
+  The first run after upgrading writes the env files and rewrites the units, so it restarts the affected services: `librechat`'s four and `n8n`'s two once each. `grimmory` and `semaphore` restart the database once and the app twice, because the app unit has `Requires=` on the database, so systemd restarts it with the database and then its own handler restarts it again. Later runs change nothing. Any local user on these hosts could read the old values, so consider rotating them. The database images read their password variables only when they initialise an empty data directory, so rotating a database password also means changing it inside the database. Do not rotate `n8n_encryption_key` or `semaphore_access_key_encryption` this way: they encrypt stored credentials.
+
 ## [0.7.2] - 2026-11-30
 
 ### Security

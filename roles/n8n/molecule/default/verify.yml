@@ -54,6 +54,9 @@
           - "'n8nio/n8n:latest' not in rendered"
           - "'proxy_network.network' in rendered"
           - "'n8n.network' in rendered"
+          - "'test-key' not in rendered"  # molecule-test-only: fake value, not a real credential
+          - "'test-password' not in rendered"  # molecule-test-only: fake value, not a real credential
+          - "'EnvironmentFile=/opt/podman/n8n/n8n.env' in rendered"
 
     - name: Read n8n-postgres.container unit
       ansible.builtin.slurp:
@@ -67,6 +70,8 @@
         that:
           - "'postgres:17.11-alpine' in rendered"
           - "'n8n.network' in rendered"
+          - "'test-password' not in rendered"  # molecule-test-only: fake value, not a real credential
+          - "'EnvironmentFile=/opt/podman/n8n/n8n-postgres.env' in rendered"
 
     - name: Stat the n8n data directory
       ansible.builtin.stat:
@@ -89,3 +94,51 @@
         that:
           - n8n_postgres_dir.stat.isdir
           - n8n_postgres_dir.stat.mode == '0700'
+
+    # Secrets live in root-owned 0600 env files, never in the 0644 units that
+    # Quadlet copies into the world-readable /run/systemd/generator (#74).
+    - name: Stat the n8n env files
+      ansible.builtin.stat:
+        path: "/opt/podman/n8n/{{ item }}"
+      register: n8n_env_stats
+      loop:
+        - n8n-postgres.env
+        - n8n.env
+
+    - name: Assert the n8n env files are root-owned and 0600
+      ansible.builtin.assert:
+        that:
+          - item.stat.exists
+          - item.stat.mode == '0600'
+          - item.stat.pw_name == 'root'
+          - item.stat.gr_name == 'root'
+      loop: "{{ n8n_env_stats.results }}"
+      loop_control:
+        label: "{{ item.item }}"
+
+    - name: Read the n8n env files
+      ansible.builtin.slurp:
+        src: "/opt/podman/n8n/{{ item }}"
+      register: n8n_env_contents
+      loop:
+        - n8n-postgres.env
+        - n8n.env
+
+    - name: Assert n8n-postgres.env carries its secrets
+      vars:
+        env_file: "{{ n8n_env_contents.results | selectattr('item', 'equalto', 'n8n-postgres.env') | first }}"
+        env_lines: "{{ (env_file.content | b64decode).splitlines() }}"
+      ansible.builtin.assert:
+        that:
+          - "'POSTGRES_PASSWORD=test-password' in env_lines"  # molecule-test-only: fake value, not a real credential
+        quiet: true
+
+    - name: Assert n8n.env carries its secrets
+      vars:
+        env_file: "{{ n8n_env_contents.results | selectattr('item', 'equalto', 'n8n.env') | first }}"
+        env_lines: "{{ (env_file.content | b64decode).splitlines() }}"
+      ansible.builtin.assert:
+        that:
+          - "'N8N_ENCRYPTION_KEY=test-key' in env_lines"
+          - "'DB_POSTGRESDB_PASSWORD=test-password' in env_lines"  # molecule-test-only: fake value, not a real credential
+        quiet: true

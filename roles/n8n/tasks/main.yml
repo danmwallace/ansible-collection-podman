@@ -47,6 +47,32 @@
     mode: "0644"
   become: true
 
+# Secrets live here, not in Environment= lines: Quadlet copies those into the
+# generated /run/systemd/generator/*.service, which any local user can read (#74).
+- name: Deploy n8n-postgres environment file
+  ansible.builtin.template:
+    src: n8n-postgres.env.j2
+    dest: "{{ n8n_data_dir }}/n8n-postgres.env"
+    owner: root
+    group: root
+    mode: "0600"
+  become: true
+  no_log: true
+  diff: false
+  notify: Restart n8n
+
+- name: Deploy n8n environment file
+  ansible.builtin.template:
+    src: n8n.env.j2
+    dest: "{{ n8n_data_dir }}/n8n.env"
+    owner: root
+    group: root
+    mode: "0600"
+  become: true
+  no_log: true
+  diff: false
+  notify: Restart n8n
+
 - name: Render n8n-postgres Quadlet container unit
   ansible.builtin.template:
     src: n8n-postgres.container.j2
@@ -54,7 +80,8 @@
     mode: "0644"
   become: true
   notify: Restart n8n
-  # Renders a secret; --diff would print it as diff context (#80).
+  # The unit no longer renders secrets (#74), but the one it replaces did, so
+  # --diff on the upgrade run would print them as removed lines.
   diff: false
 
 - name: Render n8n Quadlet container unit
@@ -64,7 +91,8 @@
     mode: "0644"
   become: true
   notify: Restart n8n
-  # Renders a secret; --diff would print it as diff context (#80).
+  # The unit no longer renders secrets (#74), but the one it replaces did, so
+  # --diff on the upgrade run would print them as removed lines.
   diff: false
 
 - name: Enable and start n8n-postgres.service

@@ -46,7 +46,8 @@ argument_specs:
         description: >-
           Host base directory for Grimmory data, bookdrop, and MariaDB volumes. All directories
           are created 0755; data/, books/, and bookdrop/ are owned by grimmory_app_uid, and db/
-          ownership is left to the mariadb entrypoint unless grimmory_db_uid is set.
+          ownership is left to the mariadb entrypoint unless grimmory_db_uid is set. The secrets
+          files grimmory.env and grimmory-db.env (0600 root:root) sit here too.
       grimmory_nfs_mountpoint:
         type: str
         default: /mnt/nfs/books

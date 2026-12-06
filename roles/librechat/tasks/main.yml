@@ -66,6 +66,45 @@
     mode: "0644"
   become: true
 
+# Secrets for the supporting units live here, not in Environment= lines: Quadlet
+# copies those into the generated /run/systemd/generator/*.service, which any
+# local user can read (#74).
+- name: Render librechat-vectordb env file
+  ansible.builtin.template:
+    src: librechat-vectordb.env.j2
+    dest: "{{ librechat_data_dir }}/librechat-vectordb.env"
+    owner: root
+    group: root
+    mode: "0600"
+  become: true
+  no_log: true
+  diff: false
+  notify: Restart librechat
+
+- name: Render librechat-meilisearch env file
+  ansible.builtin.template:
+    src: librechat-meilisearch.env.j2
+    dest: "{{ librechat_data_dir }}/librechat-meilisearch.env"
+    owner: root
+    group: root
+    mode: "0600"
+  become: true
+  no_log: true
+  diff: false
+  notify: Restart librechat
+
+- name: Render librechat-rag-api env file
+  ansible.builtin.template:
+    src: librechat-rag-api.env.j2
+    dest: "{{ librechat_data_dir }}/librechat-rag-api.env"
+    owner: root
+    group: root
+    mode: "0600"
+  become: true
+  no_log: true
+  diff: false
+  notify: Restart librechat
+
 - name: Render librechat-vectordb Quadlet container unit
   ansible.builtin.template:
     src: librechat-vectordb.container.j2
@@ -73,7 +112,8 @@
     mode: "0644"
   become: true
   notify: Restart librechat
-  # Renders a secret; --diff would print it as diff context (#80).
+  # The unit no longer renders secrets (#74), but the one it replaces did, so
+  # --diff on the upgrade run would print them as removed lines.
   diff: false
 
 - name: Render librechat-meilisearch Quadlet container unit
@@ -83,7 +123,8 @@
     mode: "0644"
   become: true
   notify: Restart librechat
-  # Renders a secret; --diff would print it as diff context (#80).
+  # The unit no longer renders secrets (#74), but the one it replaces did, so
+  # --diff on the upgrade run would print them as removed lines.
   diff: false
 
 - name: Render librechat-rag-api Quadlet container unit
@@ -93,7 +134,8 @@
     mode: "0644"
   become: true
   notify: Restart librechat
-  # Renders a secret; --diff would print it as diff context (#80).
+  # The unit no longer renders secrets (#74), but the one it replaces did, so
+  # --diff on the upgrade run would print them as removed lines.
   diff: false
 
 - name: Render librechat env file

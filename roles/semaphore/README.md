@@ -5,7 +5,8 @@ playbooks — together with a PostgreSQL database, both as rootful Podman Quadle
 container units on Fedora Server. The application runs
 `docker.io/semaphoreui/semaphore:{{ semaphore_version }}` (default `v2.20.23`) with
 `semaphore server --no-config`, so it is configured entirely through `SEMAPHORE_*`
-environment variables in the Quadlet unit; the sidecar runs
+environment variables (non-secret ones in the Quadlet unit, passwords and keys in a
+root-only env file); the sidecar runs
 `docker.io/library/postgres:17.11-alpine` with a `pg_isready` health check. Units are
 placed under `/etc/containers/systemd/` and managed by systemd, so both services
 survive reboots.
@@ -34,7 +35,7 @@ resolver on the `websecure` entrypoint. Data is bind-mounted from `semaphore_dat
 | --- | --- | --- | --- | --- |
 | `semaphore_version` | str | no | `v2.20.23` | Semaphore image tag for `docker.io/semaphoreui/semaphore`. |
 | `semaphore_hostname` | str | yes | — | Hostname for the Semaphore web interface (e.g. `semaphore.example.com`). Used in the Traefik router rule. |
-| `semaphore_data_dir` | str | no | `/opt/podman/semaphore` | Host base directory for Semaphore data, config, and Postgres volumes. |
+| `semaphore_data_dir` | str | no | `/opt/podman/semaphore` | Host base directory for Semaphore data, config, and Postgres volumes. `semaphore.env` and `semaphore-postgres.env` (the secrets, `0600 root:root`) sit beside them. |
 | `semaphore_postgres_db` | str | no | `semaphore` | Name of the Postgres database for Semaphore. |
 | `semaphore_postgres_user` | str | no | `semaphore` | Postgres username for Semaphore. |
 | `semaphore_postgres_password` | str | yes | — | Postgres password for Semaphore. Must not be empty. **Supply from vault.** |
@@ -81,24 +82,42 @@ an existing `proxy_network` Quadlet network (created by `danmwallace.podman.trae
    subdirectories with mode `0755`.
 3. Writes `/etc/containers/systemd/semaphore.network`, a minimal Quadlet network unit
    labelled `managed_by=ansible`.
-4. Renders `/etc/containers/systemd/semaphore-postgres.container` from
+4. Renders `{{ semaphore_data_dir }}/semaphore-postgres.env` (`POSTGRES_PASSWORD`) and
+   `{{ semaphore_data_dir }}/semaphore.env` (`SEMAPHORE_DB_PASS`,
+   `SEMAPHORE_ADMIN_PASSWORD`, `SEMAPHORE_ACCESS_KEY_ENCRYPTION`, `SEMAPHORE_COOKIE_HASH`,
+   `SEMAPHORE_COOKIE_ENCRYPTION`), `0600 root:root`, with `no_log` and `diff: false`.
+   Notifies `Restart semaphore-postgres` and `Restart semaphore` respectively.
+5. Renders `/etc/containers/systemd/semaphore-postgres.container` from
    `semaphore-postgres.container.j2`: `postgres:17.11-alpine` on the `semaphore`
-   network, credentials from the role variables, and a `pg_isready` health check
-   (5s interval, 3s timeout, 5 retries, 15s start period). Notifies
-   `Restart semaphore-postgres` on change.
-5. Renders `/etc/containers/systemd/semaphore.container` from `semaphore.container.j2`:
+   network, DB name and user from the role variables, `EnvironmentFile=` for the
+   password, and a `pg_isready` health check (5s interval, 3s timeout, 5 retries, 15s
+   start period). Notifies `Restart semaphore-postgres` on change.
+6. Renders `/etc/containers/systemd/semaphore.container` from `semaphore.container.j2`:
    the application container, ordered after and requiring `semaphore-postgres.service`,
-   attached to both networks, with all database, admin, and encryption settings injected
-   as environment variables plus Traefik labels. Notifies `Restart semaphore` on change.
-6. Enables and starts `semaphore-postgres.service` (with `daemon_reload: true` so the
+   attached to both networks, with the non-secret settings as `Environment=` lines,
+   `EnvironmentFile=` for the secrets, and Traefik labels. Notifies `Restart semaphore`
+   on change.
+7. Enables and starts `semaphore-postgres.service` (with `daemon_reload: true` so the
    Quadlet generator picks up the new units).
-7. Enables and starts `semaphore.service`.
+8. Enables and starts `semaphore.service`.
 
 The `Restart semaphore-postgres` and `Restart semaphore` handlers each restart their
-service with a daemon-reload when the corresponding unit file changed.
+service with a daemon-reload when the corresponding env file or unit changed.
+`semaphore.service` has `Requires=semaphore-postgres.service`, so systemd also restarts
+it whenever `semaphore-postgres.service` restarts. A run that changes both units (such
+as the first run after upgrading to 0.7.3) therefore restarts Semaphore twice.
 
 ## Notes
 
+- **Secrets are in env files, not the units.** Quadlet copies every `Environment=`
+  value into the generated `/run/systemd/generator/<name>.service`, which is `0644` and
+  readable by any local user (`systemctl cat <name>`), so making the `.container` file
+  `0600` would not hide anything. Up to 0.7.2 the passwords and keys were `Environment=`
+  lines; from 0.7.3 they live only in `semaphore-postgres.env` and `semaphore.env` (`0600 root:root`, rendered with `no_log`
+  and `diff: false`), which the units read with `EnvironmentFile=`; Podman receives
+  them as `--env-file`. The first run after upgrading rewrites the env files and units and
+  restarts both services. The unit tasks keep `diff: false` so that run's `--diff` does not
+  print the old secrets as removed lines.
 - **`SEMAPHORE_TMP_PATH`.** Releases before 0.6.2 rendered `SEMAPHORE_PLAYBOOK_PATH`, which
   Semaphore never reads; the value now goes to `SEMAPHORE_TMP_PATH` (`tmp_path`). Set
   `semaphore_tmp_path`; the old `semaphore_playbook_path` still works as an alias.

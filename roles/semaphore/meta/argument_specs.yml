@@ -18,7 +18,8 @@ argument_specs:
         description: >-
           Host base directory for Semaphore data, config, and Postgres volumes. The postgres/
           subdirectory is created 0700 and its ownership is left to the container (the image's
-          postgres user, uid 999); the other directories are 0755.
+          postgres user, uid 999); the other directories are 0755. The secrets files
+          semaphore.env and semaphore-postgres.env (0600 root:root) sit here too.
       semaphore_postgres_db:
         type: str
         default: semaphore

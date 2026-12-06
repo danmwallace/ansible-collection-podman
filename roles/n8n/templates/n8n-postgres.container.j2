@@ -9,7 +9,9 @@ ContainerName=n8n-postgres
 Network=n8n.network
 Volume={{ n8n_data_dir }}/postgres:/var/lib/postgresql/data:z
 Environment=POSTGRES_USER={{ n8n_postgres_user }}
-Environment=POSTGRES_PASSWORD={{ n8n_postgres_password }}
+# POSTGRES_PASSWORD. Quadlet copies Environment= values into the world-readable
+# generated service, so the secret goes in a 0600 root env file.
+EnvironmentFile={{ n8n_data_dir }}/n8n-postgres.env
 Environment=POSTGRES_DB={{ n8n_postgres_db }}
 
 [Service]

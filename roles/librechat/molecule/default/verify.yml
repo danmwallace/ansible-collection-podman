@@ -83,6 +83,8 @@
       ansible.builtin.assert:
         that:
           - "'librechat.network' in rendered"
+          - "'test-pg-pass' not in rendered"  # molecule-test-only: fake value, not a real credential
+          - "'EnvironmentFile=/opt/podman/librechat/librechat-vectordb.env' in rendered"
 
     - name: Read librechat-meilisearch.container unit
       ansible.builtin.slurp:
@@ -96,6 +98,8 @@
         that:
           - "'Image=docker.io/getmeili/meilisearch:v1.57.0' in rendered"
           - "'Environment=MEILI_UPGRADE_DB=true' in rendered"
+          - "'test-meili-key' not in rendered"  # molecule-test-only: fake value, not a real credential
+          - "'EnvironmentFile=/opt/podman/librechat/librechat-meilisearch.env' in rendered"
 
     - name: Read librechat-rag-api.container unit
       ansible.builtin.slurp:
@@ -112,7 +116,11 @@
           - "'Environment=RAG_AZURE_OPENAI_ENDPOINT=https://test.openai.azure.com' in rendered"
           - "'Environment=RAG_AZURE_OPENAI_API_VERSION=2023-05-15' in rendered"
           - "'Environment=RAG_USE_FULL_CONTEXT=false' in rendered"
-          - "'Environment=OPENAI_API_KEY=' not in rendered"
+          - "'OPENAI_API_KEY' not in rendered"
+          - "'test-pg-pass' not in rendered"  # molecule-test-only: fake value, not a real credential
+          - "'test-meili-key' not in rendered"  # molecule-test-only: fake value, not a real credential
+          - "'test-azure-key' not in rendered"  # molecule-test-only: fake value, not a real credential
+          - "'EnvironmentFile=/opt/podman/librechat/librechat-rag-api.env' in rendered"
 
     - name: Stat librechat.yaml config file
       ansible.builtin.stat:
@@ -145,4 +153,73 @@
       ansible.builtin.assert:
         that:
           - (librechat_env_contents.content | b64decode) is search('(?m)^DEBUG_LOGGING=False$')
+        quiet: true
+
+    # Secrets live in root-owned 0600 env files, never in the 0644 units that
+    # Quadlet copies into the world-readable /run/systemd/generator (#74).
+    - name: Stat the librechat env files
+      ansible.builtin.stat:
+        path: "/opt/podman/librechat/{{ item }}"
+      register: librechat_secret_env_stats
+      loop:
+        - librechat-vectordb.env
+        - librechat-meilisearch.env
+        - librechat-rag-api.env
+
+    - name: Assert the librechat env files are root-owned and 0600
+      ansible.builtin.assert:
+        that:
+          - item.stat.exists
+          - item.stat.mode == '0600'
+          - item.stat.pw_name == 'root'
+          - item.stat.gr_name == 'root'
+      loop: "{{ librechat_secret_env_stats.results }}"
+      loop_control:
+        label: "{{ item.item }}"
+
+    - name: Read the librechat env files
+      ansible.builtin.slurp:
+        src: "/opt/podman/librechat/{{ item }}"
+      register: librechat_secret_env_contents
+      loop:
+        - librechat-vectordb.env
+        - librechat-meilisearch.env
+        - librechat-rag-api.env
+
+    - name: Assert librechat-vectordb.env carries its secrets
+      vars:
+        env_file: "{{ librechat_secret_env_contents.results | selectattr('item', 'equalto', 'librechat-vectordb.env') | first }}"
+        env_lines: "{{ (env_file.content | b64decode).splitlines() }}"
+      ansible.builtin.assert:
+        that:
+          - "'POSTGRES_PASSWORD=test-pg-pass' in env_lines"  # molecule-test-only: fake value, not a real credential
+        quiet: true
+
+    - name: Assert librechat-meilisearch.env carries its secrets
+      vars:
+        env_file: "{{ librechat_secret_env_contents.results | selectattr('item', 'equalto', 'librechat-meilisearch.env') | first }}"
+        env_lines: "{{ (env_file.content | b64decode).splitlines() }}"
+      ansible.builtin.assert:
+        that:
+          - "'MEILI_MASTER_KEY=test-meili-key' in env_lines"  # molecule-test-only: fake value, not a real credential
+        quiet: true
+
+    - name: Assert librechat-rag-api.env carries its secrets
+      vars:
+        env_file: "{{ librechat_secret_env_contents.results | selectattr('item', 'equalto', 'librechat-rag-api.env') | first }}"
+        env_lines: "{{ (env_file.content | b64decode).splitlines() }}"
+      ansible.builtin.assert:
+        that:
+          - "'POSTGRES_PASSWORD=test-pg-pass' in env_lines"  # molecule-test-only: fake value, not a real credential
+          - "'MEILI_MASTER_KEY=test-meili-key' in env_lines"  # molecule-test-only: fake value, not a real credential
+          - "'RAG_AZURE_OPENAI_API_KEY=test-azure-key' in env_lines"  # molecule-test-only: fake value, not a real credential
+        quiet: true
+
+    - name: Assert librechat-rag-api.env sets no OpenAI key when the provider is azure
+      vars:
+        env_file: "{{ librechat_secret_env_contents.results | selectattr('item', 'equalto', 'librechat-rag-api.env') | first }}"
+        env_text: "{{ env_file.content | b64decode }}"
+      ansible.builtin.assert:
+        that:
+          - env_text is not search('(?m)^OPENAI_API_KEY=')
         quiet: true

@@ -56,6 +56,10 @@
           - "'semaphore.network' in rendered"
           - "('Environment=SEMAPHORE_TMP_PATH=' ~ semaphore_tmp_path) in rendered"
           - "'SEMAPHORE_PLAYBOOK_PATH' not in rendered"
+          - "'test-pass' not in rendered"  # molecule-test-only: fake value, not a real credential
+          - "'test-admin-pass' not in rendered"  # molecule-test-only: fake value, not a real credential
+          - "'dGVzd' not in rendered"  # molecule-test-only: prefix of every fake base64 key in converge.yml
+          - "'EnvironmentFile=/opt/podman/semaphore/semaphore.env' in rendered"
 
     - name: Read semaphore-postgres.container unit
       ansible.builtin.slurp:
@@ -72,6 +76,8 @@
           # Must bind PGDATA itself. Binding the parent (/var/lib/postgresql) leaves the
           # image's VOLUME /var/lib/postgresql/data as an anonymous volume, which --rm deletes.
           - "('Volume=' ~ semaphore_data_dir ~ '/postgres:/var/lib/postgresql/data:z') in rendered"
+          - "'test-pass' not in rendered"  # molecule-test-only: fake value, not a real credential
+          - "'EnvironmentFile=/opt/podman/semaphore/semaphore-postgres.env' in rendered"
 
     - name: Stat the semaphore postgres data directory
       ansible.builtin.stat:
@@ -83,3 +89,54 @@
         that:
           - semaphore_postgres_dir.stat.isdir
           - semaphore_postgres_dir.stat.mode == '0700'
+
+    # Secrets live in root-owned 0600 env files, never in the 0644 units that
+    # Quadlet copies into the world-readable /run/systemd/generator (#74).
+    - name: Stat the semaphore env files
+      ansible.builtin.stat:
+        path: "/opt/podman/semaphore/{{ item }}"
+      register: semaphore_env_stats
+      loop:
+        - semaphore-postgres.env
+        - semaphore.env
+
+    - name: Assert the semaphore env files are root-owned and 0600
+      ansible.builtin.assert:
+        that:
+          - item.stat.exists
+          - item.stat.mode == '0600'
+          - item.stat.pw_name == 'root'
+          - item.stat.gr_name == 'root'
+      loop: "{{ semaphore_env_stats.results }}"
+      loop_control:
+        label: "{{ item.item }}"
+
+    - name: Read the semaphore env files
+      ansible.builtin.slurp:
+        src: "/opt/podman/semaphore/{{ item }}"
+      register: semaphore_env_contents
+      loop:
+        - semaphore-postgres.env
+        - semaphore.env
+
+    - name: Assert semaphore-postgres.env carries its secrets
+      vars:
+        env_file: "{{ semaphore_env_contents.results | selectattr('item', 'equalto', 'semaphore-postgres.env') | first }}"
+        env_lines: "{{ (env_file.content | b64decode).splitlines() }}"
+      ansible.builtin.assert:
+        that:
+          - "'POSTGRES_PASSWORD=test-pass' in env_lines"  # molecule-test-only: fake value, not a real credential
+        quiet: true
+
+    - name: Assert semaphore.env carries its secrets
+      vars:
+        env_file: "{{ semaphore_env_contents.results | selectattr('item', 'equalto', 'semaphore.env') | first }}"
+        env_lines: "{{ (env_file.content | b64decode).splitlines() }}"
+      ansible.builtin.assert:
+        that:
+          - "'SEMAPHORE_DB_PASS=test-pass' in env_lines"  # molecule-test-only: fake value, not a real credential
+          - "'SEMAPHORE_ADMIN_PASSWORD=test-admin-pass' in env_lines"  # molecule-test-only: fake value, not a real credential
+          - "'SEMAPHORE_ACCESS_KEY_ENCRYPTION=dGVzdC1hY2Nlc3Mta2V5LWVuY3J5cHRpb24tMzJieXRlcw==' in env_lines"  # molecule-test-only
+          - "'SEMAPHORE_COOKIE_HASH=dGVzdC1jb29raWUtaGFzaC0zMmJ5dGVzLWxvbmctdmFsdWU=' in env_lines"  # molecule-test-only: fake value, not a real credential
+          - "'SEMAPHORE_COOKIE_ENCRYPTION=dGVzdC1jb29raWUtZW5jcnlwdGlvbi0zMmJ5dGVzLWxvbmc=' in env_lines"  # molecule-test-only
+        quiet: true
