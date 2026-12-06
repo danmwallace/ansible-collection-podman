@@ -6,12 +6,14 @@ argument_specs:
     options:
       arcane_version:
         type: str
+        # renovate: datasource=docker depName=ghcr.io/getarcaneapp/manager
         default: v3.1.1
         description:
           - Image tag for ghcr.io/getarcaneapp/manager. Must be v3.0.0 or newer; the role renders a 3.x-only Quadlet unit.
           - Upgrading from 2.x requires running v2.17.3 once first (see the README).
       arcane_socket_proxy_version:
         type: str
+        # renovate: datasource=docker depName=ghcr.io/tecnativa/docker-socket-proxy
         default: "3.4@sha256:027f9fa5ee70be5836eeaa10ce889d7a83f34a8db16a7f412818b92997e0beab"
         description:
           - Image reference after ghcr.io/tecnativa/docker-socket-proxy for the sidecar that mediates Arcane's access to the Podman socket.

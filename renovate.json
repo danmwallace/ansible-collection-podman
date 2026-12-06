@@ -14,22 +14,25 @@
   "customManagers": [
     {
       "customType": "regex",
-      "description": "Role defaults annotated with '# renovate: datasource=<ds> depName=<name> [packageName=<pkg>] [versioning=<v>] [extractVersion=<re>]' on the line above the pin; also catches tag@sha256 digest pins",
+      "description": "Role defaults, and the matching argument_specs default: lines, annotated with '# renovate: datasource=<ds> depName=<name> [packageName=<pkg>] [versioning=<v>] [extractVersion=<re>]' on the line above the pin; also catches tag@sha256 digest pins. Annotating both files puts both in the same per-role PR, so the argument_specs drift check stays green",
       "managerFilePatterns": [
-        "/^roles/[^/]+/defaults/main\\.ya?ml$/"
+        "/^roles/[^/]+/defaults/main\\.ya?ml$/",
+        "/^roles/[^/]+/meta/argument_specs\\.ya?ml$/"
       ],
       "matchStrings": [
-        "#\\s*renovate:\\s*datasource=(?<datasource>\\S+)\\s+depName=(?<depName>\\S+)(?:\\s+packageName=(?<packageName>\\S+))?(?:\\s+versioning=(?<versioning>\\S+))?(?:\\s+extractVersion=(?<extractVersion>\\S+))?\\s*\\n[A-Za-z0-9_]+:\\s*[\"']?(?<currentValue>[^\\s\"'@#]+)(?:@(?<currentDigest>sha256:[a-f0-9]{64}))?[\"']?"
+        "#\\s*renovate:\\s*datasource=(?<datasource>\\S+)\\s+depName=(?<depName>\\S+)(?:\\s+packageName=(?<packageName>\\S+))?(?:\\s+versioning=(?<versioning>\\S+))?(?:\\s+extractVersion=(?<extractVersion>\\S+))?[ \\t]*\\n[ \\t]*[A-Za-z0-9_]+:\\s*[\"']?(?<currentValue>[^\\s\"'@#]+)(?:@(?<currentDigest>sha256:[a-f0-9]{64}))?[\"']?"
       ]
     },
     {
       "customType": "regex",
-      "description": "Full image refs in role defaults (<role>_..._image: registry/name:tag[@sha256:...])",
+      "description": "Full image refs in role defaults (<role>_..._image: registry/name:tag[@sha256:...]) and in the matching argument_specs option's default: line",
       "managerFilePatterns": [
-        "/^roles/[^/]+/defaults/main\\.ya?ml$/"
+        "/^roles/[^/]+/defaults/main\\.ya?ml$/",
+        "/^roles/[^/]+/meta/argument_specs\\.ya?ml$/"
       ],
       "matchStrings": [
-        "\\b[A-Za-z0-9_]+_image:\\s*[\"']?(?<depName>[a-z0-9][a-z0-9._/-]*):(?<currentValue>[A-Za-z0-9][A-Za-z0-9._-]*)(?:@(?<currentDigest>sha256:[a-f0-9]{64}))?[\"']?\\s"
+        "\\b[A-Za-z0-9_]+_image:\\s*[\"']?(?<depName>[a-z0-9][a-z0-9._/-]*):(?<currentValue>[A-Za-z0-9][A-Za-z0-9._-]*)(?:@(?<currentDigest>sha256:[a-f0-9]{64}))?[\"']?\\s",
+        "\\b[A-Za-z0-9_]+_image:[ \\t]*\\n(?:[ \\t]+(?:type|required):.*\\n)*[ \\t]+default:[ \\t]*[\"']?(?<depName>[a-z0-9][a-z0-9._/-]*):(?<currentValue>[A-Za-z0-9][A-Za-z0-9._-]*)(?:@(?<currentDigest>sha256:[a-f0-9]{64}))?[\"']?\\s"
       ],
       "datasourceTemplate": "docker"
     },
