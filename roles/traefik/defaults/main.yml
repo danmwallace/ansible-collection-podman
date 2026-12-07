@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 ---
 # renovate: datasource=docker depName=docker.io/library/traefik
-traefik_version: v3.8.0
+traefik_version: v3.8.1
 traefik_hostname: traefik.example.com
 traefik_data_dir: /opt/podman/traefik
 traefik_cloudflare_email: ""
