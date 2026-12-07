@@ -20,7 +20,7 @@ argument_specs:
         type: str
         required: false
         # renovate: datasource=docker depName=docker.io/lissy93/dashy
-        default: "4.9.0"
+        default: "4.10.4"
         description: Image tag for the Dashy container image.
       dashy_it_tools_hostname:
         type: str
