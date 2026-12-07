@@ -7,7 +7,7 @@ argument_specs:
       traefik_version:
         type: str
         # renovate: datasource=docker depName=docker.io/library/traefik
-        default: v3.7.19
+        default: v3.8.0
         description: Traefik image tag.
       traefik_hostname:
         type: str
