@@ -23,7 +23,7 @@ librechat_creds_iv: ""
 # snapshot of the data dir before bumping if you want a rollback path;
 # downgrades are not supported.
 # See https://www.meilisearch.com/docs/learn/update_and_migration/updating
-librechat_meilisearch_image: docker.io/getmeili/meilisearch:v1.57.0
+librechat_meilisearch_image: docker.io/getmeili/meilisearch:v1.60.0
 librechat_meilisearch_upgrade_db: true
 librechat_meili_master_key: ""
 
@@ -34,7 +34,7 @@ librechat_vectordb_postgres_user: myuser
 librechat_vectordb_postgres_password: ""
 
 # RAG API
-librechat_ragapi_image: ghcr.io/danny-avila/librechat-rag-api-dev-lite:v0.9.0
+librechat_ragapi_image: ghcr.io/danny-avila/librechat-rag-api-dev-lite:v0.9.1
 
 # Optional Obsidian vault bind mount
 librechat_obsidian_mount_enabled: false
