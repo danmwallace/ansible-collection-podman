@@ -31,7 +31,7 @@ argument_specs:
         description: MongoDB connection URI for LibreChat. Store in Ansible Vault.
       librechat_meilisearch_image:
         type: str
-        default: docker.io/getmeili/meilisearch:v1.57.0
+        default: docker.io/getmeili/meilisearch:v1.60.0
         description: Container image for the Meilisearch service.
       librechat_meilisearch_upgrade_db:
         type: bool
@@ -92,7 +92,7 @@ argument_specs:
           Generate with `openssl rand -hex 16`. Store in Ansible Vault.
       librechat_ragapi_image:
         type: str
-        default: ghcr.io/danny-avila/librechat-rag-api-dev-lite:v0.9.0
+        default: ghcr.io/danny-avila/librechat-rag-api-dev-lite:v0.9.1
         description: Container image for the LibreChat RAG API service.
       librechat_rag_port:
         type: int
