@@ -38,5 +38,5 @@ argument_specs:
         type: str
         required: false
         # renovate: datasource=docker depName=docker.io/n8nio/n8n
-        default: "2.48.6"
+        default: "2.50.8"
         description: Image tag for the n8n container image.
