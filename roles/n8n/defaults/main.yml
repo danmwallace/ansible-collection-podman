@@ -6,7 +6,7 @@ n8n_data_dir: /opt/podman/n8n
 # or denied (ansible-homelab-cfg host_vars/frmwrk/mcp_servers.yml); regenerate it on upgrade
 # (vault task "Regenerate n8n MCP Tool Lists on Upgrade").
 # renovate: datasource=docker depName=docker.io/n8nio/n8n
-n8n_version: "2.48.6"
+n8n_version: "2.50.8"
 n8n_encryption_key: ""
 n8n_postgres_password: ""
 n8n_postgres_user: n8n
