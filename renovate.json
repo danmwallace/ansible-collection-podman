@@ -81,6 +81,21 @@
       "groupName": "molecule test images",
       "additionalBranchPrefix": "",
       "commitMessageSuffix": ""
+    },
+    {
+      "description": "Postgres-family majors (postgres, pgvector, postgis) never open a PR on their own: an existing data dir will not start on a new major without pg_dump/restore or pg_upgrade. They wait under 'Pending Approval' on the Dependency Dashboard until ticked; minor/patch keep flowing through the per-role group",
+      "matchDatasources": [
+        "docker"
+      ],
+      "matchPackageNames": [
+        "/(^|/)postgres(ql)?$/",
+        "/(^|/)pgvector$/",
+        "/(^|/)postgis$/"
+      ],
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "dependencyDashboardApproval": true
     }
   ]
 }
