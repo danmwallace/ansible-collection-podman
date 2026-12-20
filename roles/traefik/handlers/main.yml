@@ -1,5 +1,8 @@
 # SPDX-License-Identifier: MIT
 ---
+# The role no longer notifies this: tasks/main.yml restarts the proxy and
+# Traefik itself, in order and at most once each (#90). It stays so plays that
+# notify "Restart traefik" keep working.
 - name: Restart traefik
   ansible.builtin.systemd:
     name: traefik.service

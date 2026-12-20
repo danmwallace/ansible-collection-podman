@@ -23,7 +23,7 @@
         src: /etc/containers/systemd/traefik.container
       register: traefik_container_contents
 
-    - name: Assert traefik.container has pinned image, hostname, socket mount, and 443 bind
+    - name: Assert traefik.container has pinned image, hostname, proxy networks, and 443 bind
       vars:
         rendered: "{{ traefik_container_contents.content | b64decode }}"
       ansible.builtin.assert:
@@ -31,7 +31,14 @@
           - "('library/traefik:' ~ traefik_version) in rendered"
           - "'traefik:latest' not in rendered"
           - "'traefik.test.local' in rendered"
-          - "'/run/podman/podman.sock:/var/run/docker.sock:ro,z' in rendered"
+          # Traefik reaches the engine API only through the socket proxy, and
+          # SELinux confines it again (#90).
+          - "'podman.sock' not in rendered"
+          - "'docker.sock' not in rendered"
+          - "'SecurityLabelDisable' not in rendered"
+          - "'Network=traefik-socket.network' in rendered.splitlines()"
+          - "'Requires=traefik-socket-proxy.service' in rendered.splitlines()"
+          - "'After=network-online.target traefik-socket-proxy.service' in rendered.splitlines()"
           - "'proxy_network.network' in rendered"
           - "('PublishPort=' ~ traefik_https_bind_address ~ ':443:443') in rendered"
           - "'PublishPort=443:443' not in rendered"
@@ -74,6 +81,47 @@
         that:
           - traefik_proxy_network_unit.stat.exists
 
+    - name: Read the traefik-socket Quadlet network unit
+      ansible.builtin.slurp:
+        src: /etc/containers/systemd/traefik-socket.network
+      register: traefik_socket_network_contents
+
+    - name: Assert traefik-socket.network is internal-only
+      ansible.builtin.assert:
+        that:
+          - "'Internal=true' in (traefik_socket_network_contents.content | b64decode).splitlines()"
+
+    - name: Stat the traefik-socket-proxy Quadlet container unit
+      ansible.builtin.stat:
+        path: /etc/containers/systemd/traefik-socket-proxy.container
+      register: traefik_socket_proxy_unit_stat
+
+    - name: Read traefik-socket-proxy.container unit
+      ansible.builtin.slurp:
+        src: /etc/containers/systemd/traefik-socket-proxy.container
+      register: traefik_socket_proxy_contents
+
+    - name: Assert traefik-socket-proxy.container is pinned, internal, and read-only
+      vars:
+        rendered_lines: "{{ (traefik_socket_proxy_contents.content | b64decode).splitlines() }}"
+        enabled_apis: "{{ rendered_lines | select('match', '^Environment=[A-Z_]+=1$') | list }}"
+      ansible.builtin.assert:
+        that:
+          - traefik_socket_proxy_unit_stat.stat.exists
+          - traefik_socket_proxy_unit_stat.stat.mode == '0644'
+          - ('Image=ghcr.io/tecnativa/docker-socket-proxy:' ~ traefik_socket_proxy_version) in rendered_lines
+          - "'ContainerName=traefik-socket-proxy' in rendered_lines"
+          - "'Network=traefik-socket.network' in rendered_lines"
+          - "rendered_lines | select('match', '^Network=') | list | length == 1"
+          - "rendered_lines | select('match', '^PublishPort=') | list | length == 0"
+          - "'Volume=/run/podman/podman.sock:/var/run/docker.sock:ro,z' in rendered_lines"
+          - "'Environment=POST=0' in rendered_lines"
+          # Exactly the read-only endpoints Traefik's Docker provider calls.
+          - >-
+            enabled_apis | sort == ['Environment=CONTAINERS=1', 'Environment=EVENTS=1',
+            'Environment=PING=1', 'Environment=VERSION=1']
+        fail_msg: "Unexpected proxy unit; enabled APIs: {{ enabled_apis }}"
+
     - name: Stat traefik.yml static config
       ansible.builtin.stat:
         path: /opt/podman/traefik/traefik.yml
@@ -98,6 +146,8 @@
           - "'test@example.com' in rendered"
           - "'proxy_network' in rendered"
           - "'/letsencrypt/acme.json' in rendered"
+          - "'endpoint: \"tcp://traefik-socket-proxy:2375\"' in rendered"
+          - "'docker.sock' not in rendered"
 
     - name: Stat acme.json
       ansible.builtin.stat:

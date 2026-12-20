@@ -7,7 +7,7 @@
       ansible.builtin.raw: dnf install -y python3 sudo podman
       changed_when: false
 
-    # Traefik's docker provider reads this socket.
+    # traefik-socket-proxy (and the 0.7.1 Traefik in converge) reads this socket.
     - name: Ensure the rootful Podman socket is listening
       ansible.builtin.systemd_service:
         name: podman.socket

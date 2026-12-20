@@ -1,0 +1,59 @@
+# Managed by Ansible - danmwallace.podman.traefik
+[Unit]
+Description=Traefik Podman socket proxy (read-only API for the Docker provider)
+After=network-online.target
+
+[Container]
+Image=ghcr.io/tecnativa/docker-socket-proxy:{{ traefik_socket_proxy_version }}
+ContainerName=traefik-socket-proxy
+# Internal-only network shared with Traefik alone. Port 2375 is deliberately not
+# published: nothing outside that network can reach the proxy.
+Network=traefik-socket.network
+Volume=/run/podman/podman.sock:/var/run/docker.sock:ro,z
+# SELinux denies container_t "connectto" on the socket (owned by
+# container_runtime_t), so this proxy runs unconfined (spc_t), like
+# arcane-socket-proxy. It is the only unit in this role that does: Traefik, the
+# internet-facing part, stays confined as container_t and never sees the socket.
+# The HAProxy allowlist below is the access control.
+SecurityLabelDisable=true
+# API allowlist for Traefik's Docker provider (#90). Traefik v3 calls only
+# GET /_ping (client API negotiation), /version, /events, /containers/json and
+# /containers/{id}/json; container network details come from the inspect call,
+# so NETWORKS stays 0. SERVICES, TASKS, NODES and SWARM are for the Swarm
+# provider, which Podman does not support. POST=0 makes the proxy refuse every
+# method but GET/HEAD, whatever else is enabled, so nothing can create, start,
+# exec into or delete containers through it. Anything not listed is already 0
+# in the image; the explicit 0s guard against a future image default changing.
+Environment=CONTAINERS=1
+Environment=EVENTS=1
+Environment=PING=1
+Environment=VERSION=1
+Environment=POST=0
+Environment=ALLOW_START=0
+Environment=ALLOW_STOP=0
+Environment=ALLOW_RESTARTS=0
+Environment=AUTH=0
+Environment=BUILD=0
+Environment=COMMIT=0
+Environment=CONFIGS=0
+Environment=DISTRIBUTION=0
+Environment=EXEC=0
+Environment=GRPC=0
+Environment=IMAGES=0
+Environment=INFO=0
+Environment=NETWORKS=0
+Environment=NODES=0
+Environment=PLUGINS=0
+Environment=SECRETS=0
+Environment=SERVICES=0
+Environment=SESSION=0
+Environment=SWARM=0
+Environment=SYSTEM=0
+Environment=TASKS=0
+Environment=VOLUMES=0
+
+[Service]
+Restart=always
+
+[Install]
+WantedBy=multi-user.target default.target

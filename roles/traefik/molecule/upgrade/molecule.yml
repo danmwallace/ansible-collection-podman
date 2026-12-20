@@ -1,8 +1,10 @@
 ---
-# Runs traefik.service for real (rootful Podman inside the instance) to prove
-# that moving the Cloudflare token into traefik.env (#80), a version bump, or a
-# config change starts Traefik at most once (#77). The default scenario only
-# checks the rendered files.
+# Runs traefik.service and traefik-socket-proxy.service for real (rootful
+# Podman inside the instance) to prove that moving the Cloudflare token into
+# traefik.env (#80), moving Traefik behind the socket proxy (#90), a version
+# bump, or a config change starts each container at most once (#77), and that
+# Traefik still discovers its routers through the proxy. The default scenario
+# only checks the rendered files.
 #
 # Keep this run out of the owner's ~/.ansible; see .config/molecule/collections.yml.
 prerun: false

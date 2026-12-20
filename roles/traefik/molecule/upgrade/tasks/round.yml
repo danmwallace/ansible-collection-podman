@@ -11,6 +11,7 @@
   vars:
     traefik_hostname: traefik.test.local
     traefik_version: "{{ traefik_upgrade_round.traefik_version }}"
+    traefik_socket_proxy_version: "{{ traefik_upgrade_round.socket_proxy }}"
     traefik_cloudflare_api_token: "{{ traefik_upgrade_round.token }}"
     traefik_cloudflare_email: test@test.local
 
@@ -30,12 +31,29 @@
   retries: 30
   delay: 2
 
+# The traefik router is defined only by Docker labels on the traefik container,
+# so the API knows it only if the Docker provider can read the engine through
+# the socket proxy. The provider connects shortly after Traefik starts.
+- name: "Wait up to 60s for Traefik to discover its label-defined router ({{ traefik_upgrade_round.name }})"
+  ansible.builtin.uri:
+    url: https://127.0.0.1/api/http/routers/traefik@docker
+    headers:
+      Host: traefik.test.local
+    validate_certs: false
+    return_content: true
+  register: traefik_upgrade_router
+  until:
+    - traefik_upgrade_router.status | default(0) == 200
+    - (traefik_upgrade_router.json | default({})).status | default('') == 'enabled'
+  retries: 30
+  delay: 2
+
 - name: "Record when the round ends ({{ traefik_upgrade_round.name }})"
   ansible.builtin.command: date +%s.%N
   register: traefik_upgrade_t1
   changed_when: false
 
-- name: "List traefik container starts during the round ({{ traefik_upgrade_round.name }})"
+- name: "List container starts during the round ({{ traefik_upgrade_round.name }})"
   ansible.builtin.command:
     argv:
       - podman
@@ -45,19 +63,13 @@
       - --until={{ traefik_upgrade_t1.stdout }}
       - --filter=type=container
       - --filter=event=start
-      - --filter=container=traefik
       - --format={{ '{{' }}.Name{{ '}}' }} {{ '{{' }}.TimeNano{{ '}}' }}
   register: traefik_upgrade_events
   changed_when: false
 
-- name: "Read the running container's image and environment ({{ traefik_upgrade_round.name }})"
+- name: "Inspect the running traefik container ({{ traefik_upgrade_round.name }})"
   ansible.builtin.command:
-    argv:
-      - podman
-      - inspect
-      - --format
-      - '{{ "{{" }}json .Config{{ "}}" }}'
-      - traefik
+    argv: [podman, container, inspect, traefik]
   register: traefik_upgrade_inspect
   changed_when: false
 
@@ -71,16 +83,45 @@
     msg:
       starts: "{{ traefik_upgrade_events.stdout_lines }}"
       health_attempts: "{{ traefik_upgrade_health.attempts | default(1) }}"
+      router_attempts: "{{ traefik_upgrade_router.attempts | default(1) }}"
 
-- name: "Assert the start count, image and environment ({{ traefik_upgrade_round.name }})"
+- name: "Assert each container started the expected number of times ({{ traefik_upgrade_round.name }})"
   vars:
-    traefik_upgrade_config: "{{ traefik_upgrade_inspect.stdout | from_json }}"
+    traefik_upgrade_started: "{{ traefik_upgrade_events.stdout_lines | map('split', ' ') | map('first') | list }}"
   ansible.builtin.assert:
     that:
-      - traefik_upgrade_events.stdout_lines | length == traefik_upgrade_round.expected_starts
+      - traefik_upgrade_started | select('equalto', item.key) | list | length == item.value
+    fail_msg: >-
+      {{ item.key }} started {{ traefik_upgrade_started | select('equalto', item.key) | list | length }}
+      time(s), expected {{ item.value }}. Starts: {{ traefik_upgrade_events.stdout_lines }}
+  loop: "{{ traefik_upgrade_round.expected_starts | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}={{ item.value }}"
+
+- name: "Assert the proxy started before Traefik ({{ traefik_upgrade_round.name }})"
+  vars:
+    traefik_upgrade_start_ns: "{{ dict(traefik_upgrade_events.stdout_lines | map('split', ' ')) }}"
+  ansible.builtin.assert:
+    that:
+      - traefik_upgrade_start_ns['traefik'] | int > traefik_upgrade_start_ns['traefik-socket-proxy'] | int
+    fail_msg: "Start order was wrong: {{ traefik_upgrade_events.stdout_lines }}"
+  when: traefik_upgrade_round.expected_starts.values() | min > 0
+
+- name: "Assert the image, environment, mounts and labelling ({{ traefik_upgrade_round.name }})"
+  vars:
+    traefik_upgrade_container: "{{ (traefik_upgrade_inspect.stdout | from_json) | first }}"
+    traefik_upgrade_config: "{{ traefik_upgrade_container.Config }}"
+  ansible.builtin.assert:
+    that:
       - traefik_upgrade_config.Image == 'docker.io/library/traefik:' ~ traefik_upgrade_round.traefik_version
       - ('CF_DNS_API_TOKEN=' ~ traefik_upgrade_round.token) in traefik_upgrade_config.Env
       - traefik_upgrade_round.token not in (traefik_upgrade_unit.content | b64decode)
+      # No engine socket inside Traefik, and SELinux labelling is not disabled (#90).
+      - traefik_upgrade_container.Mounts | map(attribute='Source') | select('search', '\.sock$') | list | length == 0
+      - "'label=disable' not in (traefik_upgrade_container.HostConfig.SecurityOpt | default([], true))"
+      - "'systemd-traefik-socket' in traefik_upgrade_container.NetworkSettings.Networks"
     fail_msg: >-
-      traefik started {{ traefik_upgrade_events.stdout_lines | length }} time(s), expected
-      {{ traefik_upgrade_round.expected_starts }}; image {{ traefik_upgrade_config.Image }}.
+      image {{ traefik_upgrade_config.Image }}; mounts
+      {{ traefik_upgrade_container.Mounts | map(attribute='Source') | list }}; security opts
+      {{ traefik_upgrade_container.HostConfig.SecurityOpt | default([], true) }}; networks
+      {{ traefik_upgrade_container.NetworkSettings.Networks.keys() | list }}.

@@ -9,8 +9,11 @@ challenge and are stored in `{{ traefik_data_dir }}/letsencrypt/acme.json`.
 The role creates a `proxy_network` Quadlet network unit at
 `/etc/containers/systemd/proxy_network.network`. Other Podman services that need to be
 proxied attach to this network (systemd names it `systemd-proxy_network`) and are
-discovered through the Podman socket, which is mounted read-only from
-`/run/podman/podman.sock` to the Docker-compatible path `/var/run/docker.sock`.
+discovered through Traefik's Docker provider. Traefik does not mount the Podman socket:
+the provider reads a filtered, read-only copy of the Docker-compatible API from
+`traefik-socket-proxy`, a [Tecnativa docker-socket-proxy](https://github.com/Tecnativa/docker-socket-proxy)
+container on the internal-only `traefik-socket` network (see
+[Podman socket proxy](#podman-socket-proxy)).
 Static configuration is rendered to `{{ traefik_data_dir }}/traefik.yml` and dynamic
 configuration (middlewares, server transports, TLS options) to
 `{{ traefik_data_dir }}/conf.d/dynamic_conf.yml`, which the file provider watches with
@@ -36,6 +39,7 @@ live reload.
 | `traefik_cloudflare_email` | str | yes | — | Cloudflare account email for the ACME DNS challenge (`CF_API_EMAIL` and the ACME account email). |
 | `traefik_cloudflare_api_token` | str | yes | — | Cloudflare DNS API token (`CF_DNS_API_TOKEN`, needs `Zone.DNS` write). **Supply from vault.** Rendered only into `{{ traefik_data_dir }}/traefik.env` (root, 0600). |
 | `traefik_https_bind_address` | str | no | `0.0.0.0` | Host address port 443 is published on. `0.0.0.0` (all interfaces) is for a public ingress; set a specific host address to narrow exposure. |
+| `traefik_socket_proxy_version` | str | no | `3.4@sha256:0467aabf…` | Image reference after `ghcr.io/tecnativa/docker-socket-proxy:` for the read-only socket proxy. A tag, or a tag plus its digest. The default pins the floating `3.4` tag to its multi-arch index digest, the same pin as `arcane_socket_proxy_version`; Renovate bumps the digest. |
 
 ## Dependencies
 
@@ -73,14 +77,27 @@ set `traefik.*` labels on their Quadlet units.
    never reaches Ansible output. Notifies `Restart traefik` on change.
 6. Writes `/etc/containers/systemd/proxy_network.network`, a minimal Quadlet network unit
    labelled `managed_by=ansible` (mode `0644`).
-7. Renders `/etc/containers/systemd/traefik.container` from `traefik.container.j2`
-   (mode `0644`): the image pin, published ports, config and socket mounts,
-   `SecurityLabelDisable=true`, `CF_API_EMAIL` plus `EnvironmentFile=` for the token,
-   and the dashboard router labels. Notifies `Restart traefik` on change.
-8. Enables and starts `traefik.service` with `daemon_reload: true`.
+7. Writes `/etc/containers/systemd/traefik-socket.network`, an `Internal=true` Quadlet
+   network unit shared only by Traefik and its socket proxy.
+8. Renders `/etc/containers/systemd/traefik-socket-proxy.container` from
+   `traefik-socket-proxy.container.j2` (mode `0644`): the proxy image pin, the
+   Podman socket mount, `SecurityLabelDisable=true`, and the API allowlist.
+9. Renders `/etc/containers/systemd/traefik.container` from `traefik.container.j2`
+   (mode `0644`): the image pin, published ports, config mounts, the `proxy_network`
+   and `traefik-socket` networks, `Requires=`/`After=traefik-socket-proxy.service`,
+   `CF_API_EMAIL` plus `EnvironmentFile=` for the token, and the dashboard router
+   labels.
+10. Enables and starts `traefik-socket-proxy.service` (with `daemon_reload: true`),
+    then `traefik.service`.
+11. Restarts each unit whose files changed, at most once per run and in dependency
+    order: the proxy if its unit changed, then Traefik if its static config, dynamic
+    config, environment file or unit changed. Because `traefik.container` has
+    `Requires=traefik-socket-proxy.service`, a proxy restart restarts Traefik too, so
+    Traefik's own restart is skipped then. A unit the start task just started is not
+    restarted again.
 
-A `Restart traefik` handler fires when the static config, dynamic config, environment
-file, or container unit changes, reloading the daemon and restarting `traefik.service`.
+The `Restart traefik` handler is kept for plays that notify it, but the role itself no
+longer notifies it.
 
 ## Notes
 
@@ -144,19 +161,78 @@ enforcing TLS 1.2+ with three explicit ECDHE cipher suites. It also defines a
 only for backends with self-signed certificates (the UniFi controller on 8443); do not
 reference it from other services.
 
-### Podman socket
+### Podman socket proxy
 
-The container mounts the rootful Podman socket read-only and sets
-`SecurityLabelDisable=true` so it can read the socket under SELinux enforcing. Anything
-with access to that socket effectively has root on the host; keep the dashboard and the
-host's port 443 behind a trusted network or add an auth middleware.
+Up to 0.7.3 the Traefik container mounted `/run/podman/podman.sock` itself and ran with
+`SecurityLabelDisable=true` (#90). `:ro` on a bind-mounted UNIX socket does not limit
+the API, so anything that could run code in Traefik, the component that faces
+untrusted traffic, could create a privileged container and had root on the host.
+
+Now only `traefik-socket-proxy` touches the socket:
+
+```
+     LAN / internet
+           | :443
++----------v---------+                          +------------------------+
+| traefik            |  traefik-socket network  | traefik-socket-proxy   |
+| container_t        |--(Internal=true)-------->| spc_t, HAProxy ACL:    |
+| no socket mount    |  tcp://...:2375          | GET containers, events,|
++----------+---------+                          | _ping, version only    |
+           | proxy_network                      +-----------+------------+
+           v                                                | bind mount
+     backend containers                           /run/podman/podman.sock
+```
+
+- **Allowlist.** `CONTAINERS`, `EVENTS`, `PING` and `VERSION` are `1`; everything else,
+  including `POST`, is `0`. With `POST=0` the proxy refuses every method but `GET` and
+  `HEAD`, so nothing can create, start, exec into or delete containers through it.
+  That is exactly what Traefik v3's Docker provider calls: `/_ping` (API negotiation),
+  `/version`, `/events`, `/containers/json` and `/containers/{id}/json`. Container
+  network details come from the inspect call, so `NETWORKS` is not needed. `SERVICES`
+  and `TASKS` belong to the Swarm provider, which Podman does not support.
+- **Network.** `traefik-socket` is `Internal=true` and port 2375 is not published, so
+  only containers on that network (Traefik and the proxy) can reach the proxy. Do not
+  attach other containers to it. Traefik reaches it by name, `tcp://traefik-socket-proxy:2375`.
+- **SELinux.** Traefik runs confined again (`container_t`). The proxy keeps
+  `SecurityLabelDisable=true` because SELinux denies `container_t` `connectto` on the
+  socket, which is labelled `container_runtime_t`. This is the same trade-off
+  `arcane-socket-proxy` makes: only the small HAProxy container is unconfined, and only
+  Traefik can talk to it.
+
+Gotchas:
+
+- **Residual exposure.** The proxy filters by endpoint, not by field. A compromised
+  Traefik can still read every container's metadata through `GET /containers/...`,
+  including environment variables (values loaded with `EnvironmentFile=`, such as other
+  roles' database passwords), and `GET` endpoints such as logs or `export` under
+  `/containers`. That is far less than root on the host, but it is not nothing. Removing
+  it means dropping the Docker provider for file-provider routes rendered by Ansible.
+- **A proxy restart restarts Traefik.** `Requires=` propagates restarts, so a
+  `traefik_socket_proxy_version` bump interrupts HTTPS briefly, as a Traefik restart
+  does. The role then skips Traefik's own restart, so it never restarts twice in a run.
+- **Two copies of the proxy pin.** `traefik_socket_proxy_version` and
+  `arcane_socket_proxy_version` carry the same Renovate annotation, so their bumps land
+  in the per-role PRs for `traefik` and `arcane`.
+- **Debugging discovery.** If routers from container labels disappear, check
+  `journalctl -u traefik-socket-proxy` (HAProxy logs each request with its status; a
+  `403` means Traefik asked for an endpoint the allowlist refuses) and
+  `podman logs traefik | grep -i provider`.
 
 ### Molecule
 
-Tasks tagged `molecule-notest` (the enable/start task and the restart handler) are
-skipped in Molecule scenarios because Quadlet units are not generated in the test
-container. The handler also suppresses the "Could not find the requested service" error
-so Molecule runs pass cleanly.
+- `default` renders the files only. Tasks tagged `molecule-notest` (the start and
+  restart tasks and the handler) are skipped there because Quadlet units are not
+  generated in the test container. Its verify asserts that `traefik.container` has no
+  socket mount and no `SecurityLabelDisable`, that the proxy unit enables exactly
+  `CONTAINERS`, `EVENTS`, `PING` and `VERSION` with `POST=0` and publishes nothing, and
+  that `traefik-socket.network` is internal.
+- `upgrade` starts from the released 0.7.1 role and runs both units under rootful
+  Podman inside the instance. Each round counts the `start` events per container,
+  waits for Traefik to serve on 443 and to report its label-defined `traefik@docker`
+  router (proof that discovery works through the proxy), and checks that the running
+  Traefik has no socket mount and no `label=disable`. A final check runs requests from
+  inside Traefik: listing containers through the proxy works, while `POST` create,
+  `/info`, `/images` and `/networks` get `403`, and external DNS still resolves.
 
 ## License
 
