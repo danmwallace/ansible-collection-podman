@@ -7,6 +7,10 @@ and this collection adheres to [Semantic Versioning](https://semver.org/spec/v2.
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-20
+
+No rendered file changes, so upgrading from 0.8.0 restarts nothing.
+
 ### Fixed
 
 - A first `--check` run no longer fails at "Enable and start <unit>.service" with "Could not find the requested service <unit>.service: host". This hit `traefik` on hosts upgrading to 0.8.0, where `traefik-socket-proxy.service` is new, and every role on a fresh host. `--check` never writes the Quadlet file, so `daemon_reload` generates no unit for systemd to find. In check mode only, each Quadlet start task now reports a missing unit as `changed` ("would start"). The restart tasks that follow then skip it, so the prediction matches a real run. Outside check mode the error still fails the task. Roles: `arcane`, `dashy`, `grimmory`, `it_tools`, `librechat`, `n8n`, `semaphore`, `traefik`, `uptime_kuma`.
