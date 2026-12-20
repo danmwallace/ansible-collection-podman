@@ -100,6 +100,15 @@
     daemon_reload: true
   become: true
   register: traefik_socket_proxy_started
+  # Under --check a Quadlet file first written by this run does not exist,
+  # so systemd has no unit to find. Report that as "would start" instead of
+  # failing; outside check mode the error still fails the task.
+  failed_when:
+    - traefik_socket_proxy_started is failed
+    - not (ansible_check_mode and 'Could not find the requested service' in (traefik_socket_proxy_started.msg | default('')))
+  changed_when: >-
+    traefik_socket_proxy_started is changed or
+    (ansible_check_mode and 'Could not find the requested service' in (traefik_socket_proxy_started.msg | default('')))
   tags: [molecule-notest]
 
 - name: Ensure traefik-socket-proxy.service (and with it traefik.service) runs its changed config
@@ -120,6 +129,12 @@
     state: started
   become: true
   register: traefik_started
+  failed_when:
+    - traefik_started is failed
+    - not (ansible_check_mode and 'Could not find the requested service' in (traefik_started.msg | default('')))
+  changed_when: >-
+    traefik_started is changed or
+    (ansible_check_mode and 'Could not find the requested service' in (traefik_started.msg | default('')))
   tags: [molecule-notest]
 
 - name: Ensure traefik.service runs its changed config

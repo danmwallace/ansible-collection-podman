@@ -1,0 +1,39 @@
+---
+# Runs the role with --check (molecule's `check` step) on a fresh host with
+# rootful Podman and real systemd, where no Quadlet file of this role exists
+# yet. A first --check must pass even though no unit has been generated: the
+# start tasks report "would start" for a missing unit in check mode only.
+#
+# Keep this run out of the owner's ~/.ansible; see .config/molecule/collections.yml.
+prerun: false
+dependency:
+  name: galaxy
+  options:
+    force: true
+    collections-path: ${MOLECULE_EPHEMERAL_DIRECTORY}/ansible_home/collections
+    requirements-file: ${MOLECULE_PROJECT_DIRECTORY}/../../.config/molecule/collections.yml
+ansible:
+  env:
+    ANSIBLE_HOME: ${MOLECULE_EPHEMERAL_DIRECTORY}/ansible_home
+    ANSIBLE_COLLECTIONS_PATH: ${MOLECULE_EPHEMERAL_DIRECTORY}/ansible_home/collections:${HOME}/.ansible/collections:/usr/share/ansible/collections
+provisioner:
+  name: ansible
+  # The systemd tasks are tagged molecule-notest for the default scenario.
+  # Here they are the point of the test, so only `notest` is skipped.
+  options:
+    skip-tags: notest
+  inventory:
+    hosts:
+      molecule:
+        hosts:
+          podman-traefik-check-instance:
+            ansible_connection: containers.podman.podman
+scenario:
+  test_sequence:
+    - dependency
+    - destroy
+    - create
+    - prepare
+    - check
+    - verify
+    - destroy

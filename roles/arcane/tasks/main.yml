@@ -133,6 +133,15 @@
     daemon_reload: true
   become: true
   register: arcane_postgres_started
+  # Under --check a Quadlet file first written by this run does not exist,
+  # so systemd has no unit to find. Report that as "would start" instead of
+  # failing; outside check mode the error still fails the task.
+  failed_when:
+    - arcane_postgres_started is failed
+    - not (ansible_check_mode and 'Could not find the requested service' in (arcane_postgres_started.msg | default('')))
+  changed_when: >-
+    arcane_postgres_started is changed or
+    (ansible_check_mode and 'Could not find the requested service' in (arcane_postgres_started.msg | default('')))
   tags: [molecule-notest]
 
 - name: Ensure arcane-postgres.service runs its changed config
@@ -173,6 +182,12 @@
     daemon_reload: true
   become: true
   register: arcane_socket_proxy_started
+  failed_when:
+    - arcane_socket_proxy_started is failed
+    - not (ansible_check_mode and 'Could not find the requested service' in (arcane_socket_proxy_started.msg | default('')))
+  changed_when: >-
+    arcane_socket_proxy_started is changed or
+    (ansible_check_mode and 'Could not find the requested service' in (arcane_socket_proxy_started.msg | default('')))
   tags: [molecule-notest]
 
 # Requires= makes systemd restart a running arcane.service along with the proxy.
@@ -194,6 +209,12 @@
     state: started
   become: true
   register: arcane_started
+  failed_when:
+    - arcane_started is failed
+    - not (ansible_check_mode and 'Could not find the requested service' in (arcane_started.msg | default('')))
+  changed_when: >-
+    arcane_started is changed or
+    (ansible_check_mode and 'Could not find the requested service' in (arcane_started.msg | default('')))
   tags: [molecule-notest]
 
 - name: Ensure arcane.service runs its changed config

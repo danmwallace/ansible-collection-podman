@@ -233,6 +233,10 @@ Gotchas:
   Traefik has no socket mount and no `label=disable`. A final check runs requests from
   inside Traefik: listing containers through the proxy works, while `POST` create,
   `/info`, `/images` and `/networks` get `403`, and external DNS still resolves.
+- `check` runs the role with `--check` on a fresh host (rootful Podman, real systemd,
+  nothing deployed) and asserts that it passes and leaves no files or units behind.
+  `--check` never writes Quadlet files, so systemd has no unit to start. In check mode
+  only, the start tasks report a missing unit as "would start" instead of failing.
 
 ## License
 
