@@ -7,6 +7,10 @@ and this collection adheres to [Semantic Versioning](https://semver.org/spec/v2.
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-20
+
+0.7.3 was never tagged or published to Galaxy, so 0.8.0 is the first published release that includes the 0.7.3 changes below. Upgrading from 0.7.2 restarts each service whose unit or env file changes, once; the entries below say which.
+
 ### Security
 
 - `traefik`: Traefik no longer mounts the rootful Podman socket and no longer sets `SecurityLabelDisable=true` (#90). `:ro` on a bind-mounted UNIX socket does not limit the API, so a compromise of Traefik, the internet/LAN-facing ingress, meant root on the host. The Docker provider now reads the API from a new `traefik-socket-proxy` Quadlet unit (`ghcr.io/tecnativa/docker-socket-proxy`, pinned by the new `traefik_socket_proxy_version`, same pin as `arcane_socket_proxy_version`) at `tcp://traefik-socket-proxy:2375`, over a new `Internal=true` `traefik-socket` network with no published port. The proxy allows only `CONTAINERS`, `EVENTS`, `PING` and `VERSION`, with `POST=0`, which is what Traefik v3's Docker provider calls. Only the proxy mounts the socket and runs unconfined (`spc_t`), as `arcane-socket-proxy` does; Traefik runs as `container_t` again. `traefik.container` has `Requires=`/`After=traefik-socket-proxy.service`.
@@ -14,7 +18,14 @@ and this collection adheres to [Semantic Versioning](https://semver.org/spec/v2.
   - The first run after upgrading writes `traefik-socket.network` and `traefik-socket-proxy.container`, starts the proxy, and restarts Traefik once, which briefly interrupts HTTPS. Later runs change nothing.
   - Residual exposure: a compromised Traefik can still read container metadata through `GET /containers/...`, including environment variables from `EnvironmentFile=`. See the role README.
 
+### Changed
+
+- `arcane`: the SELinux comment in `arcane-socket-proxy.container` no longer says the `traefik` unit runs `spc_t`. That stopped being true with #90; it now points at `traefik-socket-proxy`. The comment is part of the rendered unit, so the first run restarts `arcane-socket-proxy` and, through `Requires=`, Arcane once. The role README is corrected the same way.
+- Image pins bumped by Renovate since 0.7.3: `arcane` v3.3.1 (socket proxy `3.4@sha256:0467aabf…`), `dashy` 4.10.4, `grimmory` v3.5.1 (MariaDB 11.8.10), `librechat` Meilisearch v1.60.1 and RAG API v0.9.2, `n8n` 2.50.14, `traefik` v3.8.2, `uptime_kuma` 2.5.13.
+
 ## [0.7.3] - 2026-12-06
+
+Not tagged or published to Galaxy; these changes ship in 0.8.0.
 
 ### Security
 
