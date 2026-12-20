@@ -210,7 +210,7 @@ the units under real rootful Podman. It bumps the versions and counts each conta
   deployment — that is deliberate. To change the allowlist, edit
   `templates/arcane-socket-proxy.container.j2`.
 - **SELinux.** The proxy unit sets `SecurityLabelDisable=true` (it runs as `spc_t`,
-  like the `traefik` unit) because a confined `container_t` process is denied
+  like `traefik-socket-proxy`) because a confined `container_t` process is denied
   `connectto` on the `container_runtime_t` Podman socket. Arcane itself stays confined;
   only the small HAProxy proxy is unconfined, and its allowlist is the access control.
 - `arcane.container` declares `Requires=arcane-socket-proxy.service`, so stopping
