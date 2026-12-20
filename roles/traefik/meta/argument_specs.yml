@@ -25,6 +25,13 @@ argument_specs:
         type: str
         required: true
         description: Cloudflare DNS API token for ACME challenge (needs Zone.DNS write).
+      traefik_socket_proxy_version:
+        type: str
+        # renovate: datasource=docker depName=ghcr.io/tecnativa/docker-socket-proxy
+        default: "3.4@sha256:0467aabfeed03217eda01a041ac7b207d764370658c6f3e1d48a08cbe2d8204d"
+        description:
+          - Image reference after ghcr.io/tecnativa/docker-socket-proxy for the read-only proxy that Traefik's Docker provider reads the Podman API through.
+          - Either a tag, or a tag plus its digest (tag@sha256:...). The default pins the floating 3.4 tag to its multi-arch index digest.
       traefik_https_bind_address:
         type: str
         default: "0.0.0.0"

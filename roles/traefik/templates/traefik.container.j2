@@ -1,7 +1,10 @@
 # Managed by Ansible - danmwallace.podman.traefik
 [Unit]
 Description=Traefik reverse proxy
-After=network-online.target
+# The Docker provider reads the engine API through the proxy, never the socket
+# (#90). Requires= also restarts Traefik whenever the proxy is restarted.
+Requires=traefik-socket-proxy.service
+After=network-online.target traefik-socket-proxy.service
 
 [Container]
 Image=docker.io/library/traefik:{{ traefik_version }}
@@ -11,9 +14,9 @@ PublishPort=127.0.0.1:8081:8081
 Volume={{ traefik_data_dir }}/traefik.yml:/etc/traefik/traefik.yml:ro,z
 Volume={{ traefik_data_dir }}/conf.d:/etc/traefik/conf.d:ro,z
 Volume={{ traefik_data_dir }}/letsencrypt:/letsencrypt:z
-Volume=/run/podman/podman.sock:/var/run/docker.sock:ro,z
-SecurityLabelDisable=true
 Network=proxy_network.network
+# Internal-only network to traefik-socket-proxy; see traefik.yml.
+Network=traefik-socket.network
 Environment=CF_API_EMAIL={{ traefik_cloudflare_email }}
 EnvironmentFile={{ traefik_data_dir }}/traefik.env
 Label=traefik.enable=true

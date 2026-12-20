@@ -26,7 +26,7 @@
     dest: "{{ traefik_data_dir }}/traefik.yml"
     mode: "0600"
   become: true
-  notify: Restart traefik
+  register: traefik_static_config
 
 - name: Render traefik dynamic configuration
   ansible.builtin.template:
@@ -34,7 +34,7 @@
     dest: "{{ traefik_data_dir }}/conf.d/dynamic_conf.yml"
     mode: "0600"
   become: true
-  notify: Restart traefik
+  register: traefik_dynamic_config
 
 # The Cloudflare token lives only here (#80). An Environment= line would put it
 # in the 0644 unit file, in --diff output, and in the generated
@@ -49,7 +49,7 @@
   become: true
   no_log: true
   diff: false
-  notify: Restart traefik
+  register: traefik_env_file
 
 - name: Deploy proxy_network Quadlet network unit
   ansible.builtin.copy:
@@ -60,19 +60,77 @@
     mode: "0644"
   become: true
 
+# Internal=true: no route off the host and no published ports. Only Traefik and
+# its socket proxy join it (#90).
+- name: Deploy traefik-socket Quadlet network unit
+  ansible.builtin.copy:
+    content: |
+      [Network]
+      Internal=true
+      Label=managed_by=ansible
+    dest: /etc/containers/systemd/traefik-socket.network
+    mode: "0644"
+  become: true
+
+- name: Deploy traefik-socket-proxy Quadlet container unit
+  ansible.builtin.template:
+    src: traefik-socket-proxy.container.j2
+    dest: /etc/containers/systemd/traefik-socket-proxy.container
+    mode: "0644"
+  become: true
+  register: traefik_socket_proxy_unit
+
 - name: Deploy traefik Quadlet container unit
   ansible.builtin.template:
     src: traefik.container.j2
     dest: /etc/containers/systemd/traefik.container
     mode: "0644"
   become: true
-  notify: Restart traefik
+  register: traefik_unit
+
+# Start and restart in dependency order, each unit at most once per run, as the
+# arcane role does (#77). traefik.container has Requires= on the proxy, so a
+# proxy restart restarts Traefik as well; Traefik's own restart is then skipped.
+# No unit is restarted right after its start task started it.
+- name: Enable and start traefik-socket-proxy.service
+  ansible.builtin.systemd:
+    name: traefik-socket-proxy.service
+    enabled: true
+    state: started
+    daemon_reload: true
+  become: true
+  register: traefik_socket_proxy_started
+  tags: [molecule-notest]
+
+- name: Ensure traefik-socket-proxy.service (and with it traefik.service) runs its changed config
+  ansible.builtin.systemd:
+    name: traefik-socket-proxy.service
+    state: restarted
+  become: true
+  register: traefik_socket_proxy_restarted
+  when:
+    - traefik_socket_proxy_unit is changed
+    - traefik_socket_proxy_started is not changed
+  tags: [molecule-notest]
 
 - name: Enable and start traefik.service
   ansible.builtin.systemd:
     name: traefik.service
     enabled: true
     state: started
-    daemon_reload: true
   become: true
+  register: traefik_started
+  tags: [molecule-notest]
+
+- name: Ensure traefik.service runs its changed config
+  ansible.builtin.systemd:
+    name: traefik.service
+    state: restarted
+  become: true
+  when:
+    - >-
+      traefik_static_config is changed or traefik_dynamic_config is changed
+      or traefik_env_file is changed or traefik_unit is changed
+    - traefik_started is not changed
+    - traefik_socket_proxy_restarted is skipped
   tags: [molecule-notest]

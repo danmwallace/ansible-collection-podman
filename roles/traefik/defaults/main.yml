@@ -6,6 +6,12 @@ traefik_hostname: traefik.example.com
 traefik_data_dir: /opt/podman/traefik
 traefik_cloudflare_email: ""
 traefik_cloudflare_api_token: ""
+# Read-only API filter between Traefik's Docker provider and the rootful Podman
+# socket (#90); Traefik never mounts the socket itself. Tecnativa publishes only
+# floating tags, so the tag is pinned to its multi-arch index digest, the same pin
+# as arcane_socket_proxy_version; Renovate bumps the digest.
+# renovate: datasource=docker depName=ghcr.io/tecnativa/docker-socket-proxy
+traefik_socket_proxy_version: "3.4@sha256:0467aabfeed03217eda01a041ac7b207d764370658c6f3e1d48a08cbe2d8204d"
 
 # Host address the HTTPS entrypoint (443) is published on. 0.0.0.0 publishes it
 # on every interface, which is intended for a public ingress and matches the

@@ -1,33 +1,53 @@
 ---
 # Each round re-applies this checkout's traefik role with changed inputs, then
-# counts the Podman "start" events for the traefik container during the round
-# (every unit start or restart emits exactly one, since Quadlet runs --rm),
-# checks that Traefik serves on 443, and checks which token the running
-# container got.
+# counts the Podman "start" events per container during the round (every unit
+# start, restart or Requires= propagated restart emits exactly one, since
+# Quadlet runs --rm), checks that Traefik serves on 443 and still discovers its
+# own label-defined router through the socket proxy, and checks which token and
+# mounts the running container got.
 - name: Verify
   hosts: molecule
   gather_facts: false
   vars:
+    traefik_upgrade_default_socket_proxy: "3.4@sha256:0467aabfeed03217eda01a041ac7b207d764370658c6f3e1d48a08cbe2d8204d"
     traefik_upgrade_rounds:
-      # The unit file changes (Environment= becomes EnvironmentFile=), so the
-      # handler restarts Traefik once to apply it.
-      - name: Token moves into traefik.env
+      # From 0.7.1: the token moves into traefik.env (#80) and Traefik moves
+      # behind the new socket proxy (#90). The proxy starts for the first time,
+      # then Traefik restarts once onto it.
+      - name: Token moves into traefik.env, Traefik moves behind the socket proxy
         traefik_version: v3.7.18
+        socket_proxy: "{{ traefik_upgrade_default_socket_proxy }}"
         token: test-cloudflare-token-1  # molecule-test-only: fake value, not a real credential
-        expected_starts: 1
+        expected_starts: {traefik-socket-proxy: 1, traefik: 1}
       - name: Version bump
         traefik_version: v3.7.19
+        socket_proxy: "{{ traefik_upgrade_default_socket_proxy }}"
         token: test-cloudflare-token-1  # molecule-test-only: fake value, not a real credential
-        expected_starts: 1
+        expected_starts: {traefik-socket-proxy: 0, traefik: 1}
       - name: Unchanged re-run
         traefik_version: v3.7.19
+        socket_proxy: "{{ traefik_upgrade_default_socket_proxy }}"
         token: test-cloudflare-token-1  # molecule-test-only: fake value, not a real credential
-        expected_starts: 0
-      # Only traefik.env changes; its task must notify the restart.
+        expected_starts: {traefik-socket-proxy: 0, traefik: 0}
+      # Only traefik.env changes; Traefik must restart to pick it up.
       - name: Token rotation
         traefik_version: v3.7.19
+        socket_proxy: "{{ traefik_upgrade_default_socket_proxy }}"
         token: test-cloudflare-token-2  # molecule-test-only: fake value, not a real credential
-        expected_starts: 1
+        expected_starts: {traefik-socket-proxy: 0, traefik: 1}
+      # Requires=traefik-socket-proxy.service restarts Traefik with the proxy.
+      - name: Socket-proxy image change
+        traefik_version: v3.7.19
+        socket_proxy: "3.4"
+        token: test-cloudflare-token-2  # molecule-test-only: fake value, not a real credential
+        expected_starts: {traefik-socket-proxy: 1, traefik: 1}
+      # Renovate bumps both pins in one per-role PR; the role must not restart
+      # Traefik a second time after the proxy restart already did.
+      - name: Socket-proxy and Traefik change together
+        traefik_version: v3.8.2
+        socket_proxy: "{{ traefik_upgrade_default_socket_proxy }}"
+        token: test-cloudflare-token-2  # molecule-test-only: fake value, not a real credential
+        expected_starts: {traefik-socket-proxy: 1, traefik: 1}
   tasks:
     - name: Run each upgrade round
       ansible.builtin.include_tasks: tasks/round.yml
@@ -35,3 +55,6 @@
       loop_control:
         loop_var: traefik_upgrade_round
         label: "{{ traefik_upgrade_round.name }}"
+
+    - name: Check what the socket proxy lets Traefik do
+      ansible.builtin.include_tasks: tasks/proxy_access.yml

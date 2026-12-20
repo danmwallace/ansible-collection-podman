@@ -7,6 +7,13 @@ and this collection adheres to [Semantic Versioning](https://semver.org/spec/v2.
 
 ## [Unreleased]
 
+### Security
+
+- `traefik`: Traefik no longer mounts the rootful Podman socket and no longer sets `SecurityLabelDisable=true` (#90). `:ro` on a bind-mounted UNIX socket does not limit the API, so a compromise of Traefik, the internet/LAN-facing ingress, meant root on the host. The Docker provider now reads the API from a new `traefik-socket-proxy` Quadlet unit (`ghcr.io/tecnativa/docker-socket-proxy`, pinned by the new `traefik_socket_proxy_version`, same pin as `arcane_socket_proxy_version`) at `tcp://traefik-socket-proxy:2375`, over a new `Internal=true` `traefik-socket` network with no published port. The proxy allows only `CONTAINERS`, `EVENTS`, `PING` and `VERSION`, with `POST=0`, which is what Traefik v3's Docker provider calls. Only the proxy mounts the socket and runs unconfined (`spc_t`), as `arcane-socket-proxy` does; Traefik runs as `container_t` again. `traefik.container` has `Requires=`/`After=traefik-socket-proxy.service`.
+  - The role now starts and restarts its units itself, in dependency order and at most once each per run, as `arcane` does (#77). It no longer notifies the `Restart traefik` handler, which stays for plays that notify it.
+  - The first run after upgrading writes `traefik-socket.network` and `traefik-socket-proxy.container`, starts the proxy, and restarts Traefik once, which briefly interrupts HTTPS. Later runs change nothing.
+  - Residual exposure: a compromised Traefik can still read container metadata through `GET /containers/...`, including environment variables from `EnvironmentFile=`. See the role README.
+
 ## [0.7.3] - 2026-12-06
 
 ### Security

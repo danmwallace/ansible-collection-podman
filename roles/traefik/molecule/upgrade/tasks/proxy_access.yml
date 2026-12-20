@@ -1,0 +1,73 @@
+---
+# Runs once, after the rounds: Traefik's view of the engine API through the
+# proxy (#90). busybox wget in the Traefik image exits non-zero on any HTTP
+# error and names the status on stderr.
+- name: Read the published ports of the socket proxy
+  ansible.builtin.command:
+    argv: [podman, port, traefik-socket-proxy]
+  register: traefik_upgrade_proxy_ports
+  changed_when: false
+
+- name: GET the container list through the proxy from inside Traefik
+  ansible.builtin.command:
+    argv:
+      - podman
+      - exec
+      - traefik
+      - wget
+      - -q
+      - -O
+      - /dev/null
+      - http://traefik-socket-proxy:2375/v1.41/containers/json
+  register: traefik_upgrade_proxy_get
+  changed_when: false
+  failed_when: false
+
+- name: Try endpoints the proxy must refuse, from inside Traefik
+  ansible.builtin.command:
+    argv: "{{ ['podman', 'exec', 'traefik', 'wget', '-q', '-O', '/dev/null'] + item.extra + ['http://traefik-socket-proxy:2375' ~ item.path] }}"
+  register: traefik_upgrade_proxy_denied
+  changed_when: false
+  failed_when: false
+  loop:
+    - path: /v1.41/containers/create
+      extra: ['--post-data={"Image":"x"}', '--header=Content-Type: application/json']
+    - path: /v1.41/images/create?fromImage=x
+      extra: ['--post-data=']
+    - path: /v1.41/info
+      extra: []
+    - path: /v1.41/images/json
+      extra: []
+    - path: /v1.41/networks
+      extra: []
+    - path: /v5.0.0/libpod/info
+      extra: []
+  loop_control:
+    label: "{{ item.path }}"
+
+# Traefik joins an Internal=true network as well; aardvark-dns must still
+# forward its external lookups, or ACME renewals would fail.
+- name: Resolve an external name from inside Traefik
+  ansible.builtin.command:
+    argv: [podman, exec, traefik, nslookup, acme-v02.api.letsencrypt.org]
+  register: traefik_upgrade_dns
+  changed_when: false
+  failed_when: false
+
+- name: Assert the proxy is unpublished, read-only, and Traefik still resolves external names
+  ansible.builtin.assert:
+    that:
+      - traefik_upgrade_proxy_ports.stdout | trim == ''
+      - traefik_upgrade_proxy_get.rc == 0
+      - traefik_upgrade_proxy_denied.results | rejectattr('stderr', 'search', '403') | list | length == 0
+      - traefik_upgrade_proxy_denied.results | selectattr('rc', 'equalto', 0) | list | length == 0
+      - traefik_upgrade_dns.rc == 0
+    fail_msg: >-
+      ports: {{ traefik_upgrade_proxy_ports.stdout }};
+      get: {{ traefik_upgrade_proxy_get.stderr }};
+      denied: {{ traefik_upgrade_proxy_denied.results | map(attribute='stderr') | list }};
+      dns: {{ traefik_upgrade_dns.stdout }} {{ traefik_upgrade_dns.stderr }}
+
+- name: Show what the proxy refused
+  ansible.builtin.debug:
+    msg: "{{ traefik_upgrade_proxy_denied.results | map(attribute='item.path') | zip(traefik_upgrade_proxy_denied.results | map(attribute='stderr')) | list }}"
