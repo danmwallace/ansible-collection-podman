@@ -30,4 +30,14 @@
     state: started
     daemon_reload: true
   become: true
+  register: dashy_started
+  # Under --check a Quadlet file first written by this run does not exist,
+  # so systemd has no unit to find. Report that as "would start" instead of
+  # failing; outside check mode the error still fails the task.
+  failed_when:
+    - dashy_started is failed
+    - not (ansible_check_mode and 'Could not find the requested service' in (dashy_started.msg | default('')))
+  changed_when: >-
+    dashy_started is changed or
+    (ansible_check_mode and 'Could not find the requested service' in (dashy_started.msg | default('')))
   tags: [molecule-notest]

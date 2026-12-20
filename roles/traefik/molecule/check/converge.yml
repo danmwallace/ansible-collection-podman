@@ -1,0 +1,13 @@
+---
+# Run by the `check` step only, so under --check: nothing here is ever applied.
+- name: Converge
+  hosts: molecule
+  gather_facts: true
+  tasks:
+    - name: Apply traefik role in check mode on a fresh host
+      ansible.builtin.include_role:
+        name: danmwallace.podman.traefik
+      vars:
+        traefik_hostname: traefik.test.local
+        traefik_cloudflare_email: test@example.com
+        traefik_cloudflare_api_token: test-token-not-for-production  # molecule-test-only: fake value, not a real credential

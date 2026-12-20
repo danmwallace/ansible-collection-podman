@@ -99,6 +99,16 @@
     state: started
     daemon_reload: true
   become: true
+  register: semaphore_postgres_started
+  # Under --check a Quadlet file first written by this run does not exist,
+  # so systemd has no unit to find. Report that as "would start" instead of
+  # failing; outside check mode the error still fails the task.
+  failed_when:
+    - semaphore_postgres_started is failed
+    - not (ansible_check_mode and 'Could not find the requested service' in (semaphore_postgres_started.msg | default('')))
+  changed_when: >-
+    semaphore_postgres_started is changed or
+    (ansible_check_mode and 'Could not find the requested service' in (semaphore_postgres_started.msg | default('')))
   tags: [molecule-notest]
 
 - name: Enable and start semaphore.service
@@ -107,4 +117,11 @@
     enabled: true
     state: started
   become: true
+  register: semaphore_started
+  failed_when:
+    - semaphore_started is failed
+    - not (ansible_check_mode and 'Could not find the requested service' in (semaphore_started.msg | default('')))
+  changed_when: >-
+    semaphore_started is changed or
+    (ansible_check_mode and 'Could not find the requested service' in (semaphore_started.msg | default('')))
   tags: [molecule-notest]

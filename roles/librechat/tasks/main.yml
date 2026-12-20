@@ -164,6 +164,16 @@
     state: started
     daemon_reload: true
   become: true
+  register: librechat_vectordb_started
+  # Under --check a Quadlet file first written by this run does not exist,
+  # so systemd has no unit to find. Report that as "would start" instead of
+  # failing; outside check mode the error still fails the task.
+  failed_when:
+    - librechat_vectordb_started is failed
+    - not (ansible_check_mode and 'Could not find the requested service' in (librechat_vectordb_started.msg | default('')))
+  changed_when: >-
+    librechat_vectordb_started is changed or
+    (ansible_check_mode and 'Could not find the requested service' in (librechat_vectordb_started.msg | default('')))
   tags: [molecule-notest]
 
 - name: Enable and start librechat-meilisearch.service
@@ -172,6 +182,13 @@
     enabled: true
     state: started
   become: true
+  register: librechat_meilisearch_started
+  failed_when:
+    - librechat_meilisearch_started is failed
+    - not (ansible_check_mode and 'Could not find the requested service' in (librechat_meilisearch_started.msg | default('')))
+  changed_when: >-
+    librechat_meilisearch_started is changed or
+    (ansible_check_mode and 'Could not find the requested service' in (librechat_meilisearch_started.msg | default('')))
   tags: [molecule-notest]
 
 - name: Enable and start librechat-rag-api.service
@@ -180,6 +197,13 @@
     enabled: true
     state: started
   become: true
+  register: librechat_rag_api_started
+  failed_when:
+    - librechat_rag_api_started is failed
+    - not (ansible_check_mode and 'Could not find the requested service' in (librechat_rag_api_started.msg | default('')))
+  changed_when: >-
+    librechat_rag_api_started is changed or
+    (ansible_check_mode and 'Could not find the requested service' in (librechat_rag_api_started.msg | default('')))
   tags: [molecule-notest]
 
 - name: Enable and start librechat-api.service
@@ -188,4 +212,11 @@
     enabled: true
     state: started
   become: true
+  register: librechat_api_started
+  failed_when:
+    - librechat_api_started is failed
+    - not (ansible_check_mode and 'Could not find the requested service' in (librechat_api_started.msg | default('')))
+  changed_when: >-
+    librechat_api_started is changed or
+    (ansible_check_mode and 'Could not find the requested service' in (librechat_api_started.msg | default('')))
   tags: [molecule-notest]
