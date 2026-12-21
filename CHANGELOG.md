@@ -7,6 +7,10 @@ and this collection adheres to [Semantic Versioning](https://semver.org/spec/v2.
 
 ## [Unreleased]
 
+### Fixed
+
+- `traefik`: routes to services on the host through `host.containers.internal` no longer return 502 after the move to the socket proxy in 0.8.0. Traefik is on two networks since then, and Podman may resolve that name to the gateway of the `Internal=true` `traefik-socket` network, which firewalld does not trust, so host firewall rules blocked the route. `traefik.container` now sets `AddHost=` for `host.containers.internal` and `host.docker.internal` to `proxy_network`'s gateway, which the role reads with `podman network inspect`. The first run after upgrading rewrites the unit and restarts Traefik once. If `systemd-proxy_network` is ever recreated with another subnet, re-run the role.
+
 ## [0.8.1] - 2026-12-20
 
 No rendered file changes, so upgrading from 0.8.0 restarts nothing.

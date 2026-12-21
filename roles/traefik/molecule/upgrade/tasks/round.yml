@@ -125,3 +125,28 @@
       {{ traefik_upgrade_container.Mounts | map(attribute='Source') | list }}; security opts
       {{ traefik_upgrade_container.HostConfig.SecurityOpt | default([], true) }}; networks
       {{ traefik_upgrade_container.NetworkSettings.Networks.keys() | list }}.
+
+# Traefik sits on two bridges, and only proxy_network's is trusted by firewalld
+# (netavark leaves Internal=true networks out), so host services routed through
+# host.containers.internal are reachable only by proxy_network's gateway.
+- name: "Read the proxy_network gateway ({{ traefik_upgrade_round.name }})"
+  ansible.builtin.command:
+    argv: [podman, network, inspect, systemd-proxy_network]
+  register: traefik_upgrade_proxy_network
+  changed_when: false
+
+- name: "Read the host names Traefik got ({{ traefik_upgrade_round.name }})"
+  ansible.builtin.command:
+    argv: [podman, exec, traefik, cat, /etc/hosts]
+  register: traefik_upgrade_hosts
+  changed_when: false
+
+- name: "Assert the host is reached through proxy_network ({{ traefik_upgrade_round.name }})"
+  vars:
+    traefik_upgrade_gateway: "{{ (traefik_upgrade_proxy_network.stdout | from_json).0.subnets.0.gateway }}"
+    traefik_upgrade_host_entries: "{{ traefik_upgrade_hosts.stdout_lines | select('search', item | regex_escape) | map('split') | map('first') | list }}"
+  ansible.builtin.assert:
+    that:
+      - traefik_upgrade_host_entries == [traefik_upgrade_gateway]
+    fail_msg: "{{ item }} is {{ traefik_upgrade_host_entries }}, expected only {{ traefik_upgrade_gateway }}"
+  loop: [host.containers.internal, host.docker.internal]

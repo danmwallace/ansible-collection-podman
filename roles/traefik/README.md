@@ -22,7 +22,7 @@ live reload.
 ## Requirements
 
 - Ansible >= 2.16
-- Fedora Server with Podman and the systemd Quadlet generator (`podman >= 4.4`), with
+- Fedora Server with Podman and the systemd Quadlet generator (`podman >= 5.3`, for `AddHost=`), with
   the rootful Podman socket available at `/run/podman/podman.sock`
 - The `containers.podman >= 1.11.0`, `ansible.posix >= 1.5.0`, and
   `community.general >= 8.0.0` collections (declared as collection-level dependencies
@@ -82,14 +82,17 @@ set `traefik.*` labels on their Quadlet units.
 8. Renders `/etc/containers/systemd/traefik-socket-proxy.container` from
    `traefik-socket-proxy.container.j2` (mode `0644`): the proxy image pin, the
    Podman socket mount, `SecurityLabelDisable=true`, and the API allowlist.
-9. Renders `/etc/containers/systemd/traefik.container` from `traefik.container.j2`
+9. Starts `proxy_network-network.service` so the network exists, and reads its gateway
+   with `podman network inspect`.
+10. Renders `/etc/containers/systemd/traefik.container` from `traefik.container.j2`
    (mode `0644`): the image pin, published ports, config mounts, the `proxy_network`
    and `traefik-socket` networks, `Requires=`/`After=traefik-socket-proxy.service`,
+   `AddHost=` entries for the host (see "Reaching services on the host"),
    `CF_API_EMAIL` plus `EnvironmentFile=` for the token, and the dashboard router
    labels.
-10. Enables and starts `traefik-socket-proxy.service` (with `daemon_reload: true`),
+11. Enables and starts `traefik-socket-proxy.service` (with `daemon_reload: true`),
     then `traefik.service`.
-11. Restarts each unit whose files changed, at most once per run and in dependency
+12. Restarts each unit whose files changed, at most once per run and in dependency
     order: the proxy if its unit changed, then Traefik if its static config, dynamic
     config, environment file or unit changed. Because `traefik.container` has
     `Requires=traefik-socket-proxy.service`, a proxy restart restarts Traefik too, so
@@ -135,6 +138,20 @@ a specific host address. Gotchas:
   straight into `PublishPort=<address>:443:443`.
 - Changing it rewrites the Quadlet unit, so the handler reloads systemd and restarts
   Traefik, which briefly interrupts HTTPS for every routed service.
+
+### Reaching services on the host
+
+File-provider routes can use `http://host.containers.internal:<port>` for services that
+run on the host itself. Traefik is on two networks, and Podman may resolve that name to
+either gateway, but firewalld only trusts `proxy_network` (netavark leaves
+`Internal=true` networks out of the trusted zone). The unit therefore sets
+`AddHost=host.containers.internal:<proxy_network gateway>`, and the same for
+`host.docker.internal`. Gotchas:
+
+- The service must listen on an address the bridge can reach (e.g. `0.0.0.0`), not
+  `127.0.0.1`.
+- The gateway is read when the role runs. If `systemd-proxy_network` is ever removed and
+  recreated with another subnet, re-run the role; until then those routes return 502.
 
 ### Dashboard
 
