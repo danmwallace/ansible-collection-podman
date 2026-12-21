@@ -80,11 +80,52 @@
   become: true
   register: traefik_socket_proxy_unit
 
+# Traefik joins two bridges, and Podman may point host.containers.internal at
+# either one's gateway. netavark puts proxy_network in firewalld's trusted zone
+# but leaves the Internal=true traefik-socket network out, so through that
+# gateway the host's firewall rules block Traefik's file-provider routes to host
+# services. The unit therefore names proxy_network's gateway explicitly, which
+# needs the network to exist first.
+- name: Ensure proxy_network exists
+  ansible.builtin.systemd:
+    name: proxy_network-network.service
+    state: started
+    daemon_reload: true
+  become: true
+  register: traefik_proxy_network_started
+  # Same --check tolerance as the start tasks below.
+  failed_when:
+    - traefik_proxy_network_started is failed
+    - not (ansible_check_mode and 'Could not find the requested service' in (traefik_proxy_network_started.msg | default('')))
+  changed_when: >-
+    traefik_proxy_network_started is changed or
+    (ansible_check_mode and 'Could not find the requested service' in (traefik_proxy_network_started.msg | default('')))
+  tags: [molecule-notest]
+
+- name: Read the proxy_network gateway
+  ansible.builtin.command:
+    argv: [podman, network, inspect, systemd-proxy_network]
+  become: true
+  register: traefik_proxy_network_info
+  changed_when: false
+  check_mode: false
+  # Under --check on a fresh host the network was not created above.
+  failed_when:
+    - traefik_proxy_network_info.rc != 0
+    - not ansible_check_mode
+  tags: [molecule-notest]
+
 - name: Deploy traefik Quadlet container unit
   ansible.builtin.template:
     src: traefik.container.j2
     dest: /etc/containers/systemd/traefik.container
     mode: "0644"
+  vars:
+    # IPv4 gateway of proxy_network; empty when the network could not be read.
+    traefik_host_gateway: >-
+      {{ (traefik_proxy_network_info | default({})).stdout | default('[]', true) | from_json
+      | map(attribute='subnets', default=[]) | flatten
+      | map(attribute='gateway', default='') | select('search', '[.]') | first | default('') }}
   become: true
   register: traefik_unit
 

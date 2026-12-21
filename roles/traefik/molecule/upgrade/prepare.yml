@@ -13,3 +13,12 @@
         name: podman.socket
         state: started
         enabled: true
+
+    # The outer Podman writes its own host.containers.internal line here, and the
+    # inner one copies this file into every container, where that line would hide
+    # what the role sets. Real hosts have no such line. /etc/hosts is a bind
+    # mount, so it is rewritten in place rather than replaced.
+    - name: Drop the outer Podman's host names from /etc/hosts
+      ansible.builtin.shell:
+        cmd: hosts="$(grep -v 'containers\.internal' /etc/hosts)" && printf '%s\n' "$hosts" > /etc/hosts
+      changed_when: true
