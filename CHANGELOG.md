@@ -7,9 +7,20 @@ and this collection adheres to [Semantic Versioning](https://semver.org/spec/v2.
 
 ## [Unreleased]
 
+## [0.8.2] - 2026-12-21
+
+Upgrading from 0.8.1 restarts `traefik-socket-proxy` and Traefik once, which briefly interrupts HTTPS for every routed service. `dashy`, `n8n` and `librechat`'s Meilisearch restart where their default version is in use.
+
 ### Fixed
 
-- `traefik`: routes to services on the host through `host.containers.internal` no longer return 502 after the move to the socket proxy in 0.8.0. Traefik is on two networks since then, and Podman may resolve that name to the gateway of the `Internal=true` `traefik-socket` network, which firewalld does not trust, so host firewall rules blocked the route. `traefik.container` now sets `AddHost=` for `host.containers.internal` and `host.docker.internal` to `proxy_network`'s gateway, which the role reads with `podman network inspect`. The first run after upgrading rewrites the unit and restarts Traefik once. If `systemd-proxy_network` is ever recreated with another subnet, re-run the role.
+- `traefik`: routes to services on the host through `host.containers.internal` no longer return 502 after the move to the socket proxy in 0.8.0. Traefik is on two networks since then, and Podman may resolve that name to the gateway of the `Internal=true` `traefik-socket` network, which firewalld does not trust, so host firewall rules blocked the route (#101). `traefik.container` now sets `AddHost=` for `host.containers.internal` and `host.docker.internal` to `proxy_network`'s gateway, which the role reads with `podman network inspect`. The first run after upgrading rewrites the unit and restarts Traefik once. If `systemd-proxy_network` is ever recreated with another subnet, re-run the role.
+
+### Changed
+
+- `traefik`: default `v3.8.2` → `v3.8.3`, and a newer digest of the `3.4` socket proxy image (#98).
+- `n8n`: default `2.50.14` → `2.50.16` (#97).
+- `dashy`: default `4.10.4` → `4.10.8` (#96).
+- `librechat`: Meilisearch `v1.60.1` → `v1.60.2` (#95).
 
 ## [0.8.1] - 2026-12-20
 
