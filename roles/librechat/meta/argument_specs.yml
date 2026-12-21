@@ -31,7 +31,7 @@ argument_specs:
         description: MongoDB connection URI for LibreChat. Store in Ansible Vault.
       librechat_meilisearch_image:
         type: str
-        default: docker.io/getmeili/meilisearch:v1.60.1
+        default: docker.io/getmeili/meilisearch:v1.60.2
         description: Container image for the Meilisearch service.
       librechat_meilisearch_upgrade_db:
         type: bool
