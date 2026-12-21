@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 ---
 # renovate: datasource=docker depName=docker.io/library/traefik
-traefik_version: v3.8.2
+traefik_version: v3.8.3
 traefik_hostname: traefik.example.com
 traefik_data_dir: /opt/podman/traefik
 traefik_cloudflare_email: ""
@@ -11,7 +11,7 @@ traefik_cloudflare_api_token: ""
 # floating tags, so the tag is pinned to its multi-arch index digest, the same pin
 # as arcane_socket_proxy_version; Renovate bumps the digest.
 # renovate: datasource=docker depName=ghcr.io/tecnativa/docker-socket-proxy
-traefik_socket_proxy_version: "3.4@sha256:0467aabfeed03217eda01a041ac7b207d764370658c6f3e1d48a08cbe2d8204d"
+traefik_socket_proxy_version: "3.4@sha256:c515059ceacd2c91caae8c89476d2bdd16d5380cd87fd408dabc11a1ba106c78"
 
 # Host address the HTTPS entrypoint (443) is published on. 0.0.0.0 publishes it
 # on every interface, which is intended for a public ingress and matches the
