@@ -11,6 +11,9 @@ semaphore_admin: admin
 semaphore_admin_password: ""
 semaphore_admin_name: Admin
 semaphore_admin_email: admin@example.com
+# How the role reaches the Semaphore CLI inside the running container to create
+# the admin. Molecule points it at a stub; there is no reason to change it on a host.
+semaphore_exec: [podman, exec, semaphore]
 semaphore_access_key_encryption: ""
 semaphore_cookie_hash: ""
 semaphore_cookie_encryption: ""

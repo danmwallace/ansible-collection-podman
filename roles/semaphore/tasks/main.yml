@@ -125,3 +125,35 @@
     semaphore_started is changed or
     (ansible_check_mode and 'Could not find the requested service' in (semaphore_started.msg | default('')))
   tags: [molecule-notest]
+
+# The image's server-wrapper creates the admin from SEMAPHORE_ADMIN* during its
+# first-run setup, but this role runs `semaphore server --no-config` instead (so no
+# config.json with secrets lands in /etc/semaphore), and nothing else creates it.
+# So create it through the CLI, once: `user add` for a login that already exists
+# makes Semaphore panic. The retries cover a fresh start, before the server has
+# migrated the database. It only reads, so it runs in check mode too; on a first
+# --check, before the container exists, it fails quietly and the next task reports
+# the admin as one it would create.
+- name: Read Semaphore's users
+  ansible.builtin.command:
+    argv: "{{ semaphore_exec + ['/usr/local/bin/semaphore', 'user', 'list', '--no-config'] }}"
+  register: semaphore_user_list
+  changed_when: false
+  check_mode: false
+  retries: "{{ 0 if ansible_check_mode else 12 }}"
+  delay: 5
+  until: semaphore_user_list.rc == 0 or ansible_check_mode
+  failed_when: semaphore_user_list.rc != 0 and not ansible_check_mode
+  become: true
+
+# The password stays out of this command line (and Ansible's logs): the script
+# expands the container's own SEMAPHORE_ADMIN_PASSWORD from semaphore.env.
+- name: Ensure the Semaphore admin user exists
+  ansible.builtin.command:
+    argv: >-
+      {{ semaphore_exec + ['sh', '-c',
+      'exec /usr/local/bin/semaphore user add --admin --no-config --login "$1" --name "$2" --email "$3" --password "$SEMAPHORE_ADMIN_PASSWORD"',
+      'semaphore-user-add', semaphore_admin, semaphore_admin_name, semaphore_admin_email] }}
+  when: semaphore_admin not in (semaphore_user_list.stdout_lines | default([]) | map('trim') | list)
+  changed_when: true
+  become: true

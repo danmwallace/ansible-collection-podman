@@ -8,6 +8,8 @@
         name: danmwallace.podman.semaphore
       vars:
         semaphore_hostname: semaphore.test.local
+        # prepare.yml's stub instead of `podman exec semaphore`
+        semaphore_exec: [/usr/local/bin/semaphore-exec-stub]
         semaphore_postgres_password: test-pass  # molecule-test-only: fake value, not a real credential
         semaphore_admin_password: test-admin-pass  # molecule-test-only: fake value, not a real credential
         semaphore_access_key_encryption: dGVzdC1hY2Nlc3Mta2V5LWVuY3J5cHRpb24tMzJieXRlcw==  # molecule-test-only: fake value, not a real credential

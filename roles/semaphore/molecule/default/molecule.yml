@@ -25,6 +25,8 @@ scenario:
     - destroy
     - create
     - prepare
+    # a first --check, before anything exists, must pass
+    - check
     - converge
     - idempotence
     - verify

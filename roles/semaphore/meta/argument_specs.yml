@@ -51,6 +51,13 @@ argument_specs:
         type: str
         default: admin@example.com
         description: Email address for the Semaphore admin user.
+      semaphore_exec:
+        type: list
+        elements: str
+        default: [podman, exec, semaphore]
+        description: >-
+          Command prefix that runs a command in the Semaphore container, used to create the admin.
+          Molecule points it at a stub; leave it alone on hosts.
       semaphore_access_key_encryption:
         type: str
         required: true

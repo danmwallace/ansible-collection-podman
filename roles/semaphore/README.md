@@ -43,6 +43,7 @@ resolver on the `websecure` entrypoint. Data is bind-mounted from `semaphore_dat
 | `semaphore_admin_password` | str | yes | — | Semaphore admin password. Must not be empty. **Supply from vault.** |
 | `semaphore_admin_name` | str | no | `Admin` | Display name for the Semaphore admin user. |
 | `semaphore_admin_email` | str | no | `admin@example.com` | Email address for the Semaphore admin user. |
+| `semaphore_exec` | list | no | `[podman, exec, semaphore]` | Command prefix for running the Semaphore CLI in its container, used to create the admin. Molecule points it at a stub; leave it alone on hosts. |
 | `semaphore_access_key_encryption` | str | yes | — | Encryption key for stored credentials (`SEMAPHORE_ACCESS_KEY_ENCRYPTION`). Must not be empty. **Supply from vault.** |
 | `semaphore_cookie_hash` | str | yes | — | HMAC key for session cookies (`SEMAPHORE_COOKIE_HASH`). Generate with `openssl rand -hex 32`. **Supply from vault.** |
 | `semaphore_cookie_encryption` | str | yes | — | Encryption key for session cookies (`SEMAPHORE_COOKIE_ENCRYPTION`). Generate with `openssl rand -base64 32`. **Supply from vault.** |
