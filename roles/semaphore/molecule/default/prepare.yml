@@ -10,3 +10,24 @@
     - name: Create /etc/containers/systemd directory
       ansible.builtin.raw: mkdir -p /etc/containers/systemd
       changed_when: false
+
+    # Stands in for `podman exec semaphore` (semaphore_exec in converge.yml): no
+    # Semaphore runs in this instance, so the stub keeps a users file and logs
+    # every call. Like the real CLI, `user add` for an existing login fails.
+    - name: Install the semaphore exec stub
+      ansible.builtin.copy:
+        dest: /usr/local/bin/semaphore-exec-stub
+        mode: "0755"
+        content: |
+          #!/bin/bash
+          d=/var/lib/semaphore-stub; mkdir -p "$d"; touch "$d/users"
+          printf '%s\n' "$*" >> "$d/calls"
+          if [ "$1" = /usr/local/bin/semaphore ] && [ "$2" = user ] && [ "$3" = list ]; then
+              cat "$d/users"; exit 0
+          fi
+          if [ "$1" = sh ] && [ "$2" = -c ]; then
+              case "$3" in *'user add --admin'*'"$SEMAPHORE_ADMIN_PASSWORD"'*) ;; *) echo "unexpected script: $3" >&2; exit 3 ;; esac
+              grep -qx -- "$5" "$d/users" && { echo "panic: user $5 exists" >&2; exit 2; }
+              echo "$5" >> "$d/users"; echo "User $5 <$7> added!"; exit 0
+          fi
+          echo "unexpected call: $*" >&2; exit 4

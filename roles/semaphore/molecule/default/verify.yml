@@ -140,3 +140,24 @@
           - "'SEMAPHORE_COOKIE_HASH=dGVzdC1jb29raWUtaGFzaC0zMmJ5dGVzLWxvbmctdmFsdWU=' in env_lines"  # molecule-test-only: fake value, not a real credential
           - "'SEMAPHORE_COOKIE_ENCRYPTION=dGVzdC1jb29raWUtZW5jcnlwdGlvbi0zMmJ5dGVzLWxvbmc=' in env_lines"  # molecule-test-only
         quiet: true
+
+    - name: Read the semaphore exec stub's users and calls
+      ansible.builtin.slurp:
+        src: "/var/lib/semaphore-stub/{{ item }}"
+      loop: [users, calls]
+      register: semaphore_stub_files
+
+    # converge ran twice (converge, then idempotence): the admin is added once,
+    # and the password only ever travels as the container's own env var.
+    - name: Assert the admin was created once, without its password on a command line
+      vars:
+        stub_users: "{{ (semaphore_stub_files.results[0].content | b64decode).splitlines() }}"
+        stub_calls: "{{ (semaphore_stub_files.results[1].content | b64decode).splitlines() }}"
+      ansible.builtin.assert:
+        that:
+          - stub_users == ['admin']
+          - stub_calls | select('search', 'user add --admin') | list | length == 1
+          - stub_calls | select('search', '^/usr/local/bin/semaphore user list --no-config$') | list | length >= 2
+          - stub_calls | select('search', 'test-admin-pass') | list | length == 0  # molecule-test-only: fake value, not a real credential
+          - stub_calls | select('search', '--login "\$1" --name "\$2" --email "\$3" --password "\$SEMAPHORE_ADMIN_PASSWORD"') | list | length == 1
+          - stub_calls | select('search', ' semaphore-user-add admin Admin admin@example.com$') | list | length == 1
