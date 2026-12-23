@@ -18,3 +18,10 @@ traefik_socket_proxy_version: "3.4@sha256:c515059ceacd2c91caae8c89476d2bdd16d538
 # behaviour before this variable existed. Set it to a specific host address to
 # narrow exposure, e.g. the LAN NIC on a dual-homed host.
 traefik_https_bind_address: "0.0.0.0"
+
+# Further Quadlet .network files Traefik joins, so it can reach a container kept
+# off proxy_network (e.g. hermes.network for a fenced agent). Each must exist
+# before Traefik's unit names it, or the Quadlet generator fails and Traefik
+# doesn't start: run the role that creates it first. Give such a network a
+# higher route metric than proxy_network so Traefik's default route stays there.
+traefik_extra_networks: []

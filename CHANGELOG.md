@@ -7,6 +7,10 @@ and this collection adheres to [Semantic Versioning](https://semver.org/spec/v2.
 
 ## [Unreleased]
 
+### Added
+
+- `traefik`: `traefik_extra_networks` (default `[]`) lists further Quadlet `.network` files Traefik joins, so it can reach a container kept off `proxy_network`, such as a fenced Hermes agent on `hermes.network`. The default scenario checks an extra network renders as a `Network=` line and that the default renders only Traefik's own two.
+
 ## [0.8.3] - 2026-12-23
 
 ### Fixed

@@ -17,6 +17,9 @@ Volume={{ traefik_data_dir }}/letsencrypt:/letsencrypt:z
 Network=proxy_network.network
 # Internal-only network to traefik-socket-proxy; see traefik.yml.
 Network=traefik-socket.network
+{% for _network in traefik_extra_networks %}
+Network={{ _network }}
+{% endfor %}
 {% if traefik_host_gateway %}
 # Reach host services through proxy_network, which firewalld trusts, and never
 # through traefik-socket, which it does not. Left alone, Podman may pick either.
