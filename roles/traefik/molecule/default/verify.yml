@@ -40,6 +40,7 @@
           - "'Requires=traefik-socket-proxy.service' in rendered.splitlines()"
           - "'After=network-online.target traefik-socket-proxy.service' in rendered.splitlines()"
           - "'proxy_network.network' in rendered"
+          - "'Network=extra-test.network' in rendered.splitlines()"
           - "('PublishPort=' ~ traefik_https_bind_address ~ ':443:443') in rendered"
           - "'PublishPort=443:443' not in rendered"
           # The token lives in traefik.env, never in the 0644, diff-able unit (#80).
@@ -159,3 +160,26 @@
         that:
           - traefik_acme_json_stat.stat.exists
           - traefik_acme_json_stat.stat.mode == '0600'
+
+# With no extra networks the unit keeps exactly its own two.
+- name: Verify the default renders no extra network
+  hosts: molecule
+  gather_facts: true
+  tasks:
+    - name: Apply traefik role without extra networks
+      ansible.builtin.include_role:
+        name: danmwallace.podman.traefik
+      vars:
+        traefik_hostname: traefik.test.local
+        traefik_cloudflare_email: test@example.com
+        traefik_cloudflare_api_token: test-token-not-for-production  # molecule-test-only: fake value, not a real credential
+
+    - name: Read traefik.container unit
+      ansible.builtin.slurp:
+        src: /etc/containers/systemd/traefik.container
+      register: _traefik_default_unit
+
+    - name: Assert only proxy_network and traefik-socket are joined
+      ansible.builtin.assert:
+        that:
+          - _traefik_default_unit.content | b64decode | regex_findall('(?m)^Network=.*$') == ['Network=proxy_network.network', 'Network=traefik-socket.network']

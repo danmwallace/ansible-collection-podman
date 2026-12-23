@@ -3,6 +3,16 @@
   hosts: molecule
   gather_facts: true
   tasks:
+    # The unit's Network= line makes Traefik depend on this file, as it would on
+    # a network another role owns (hermes.network on ai01).
+    - name: Ensure an extra Quadlet network for Traefik to join exists
+      ansible.builtin.copy:
+        dest: /etc/containers/systemd/extra-test.network
+        content: |
+          [Network]
+          NetworkName=extra-test
+        mode: "0644"
+
     - name: Apply traefik role with test values
       ansible.builtin.include_role:
         name: danmwallace.podman.traefik
@@ -10,3 +20,5 @@
         traefik_hostname: traefik.test.local
         traefik_cloudflare_email: test@example.com
         traefik_cloudflare_api_token: test-token-not-for-production  # molecule-test-only: fake value, not a real credential
+        traefik_extra_networks:
+          - extra-test.network

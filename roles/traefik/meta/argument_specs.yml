@@ -38,3 +38,10 @@ argument_specs:
         description:
           - Host address the HTTPS entrypoint (443) is published on.
           - 0.0.0.0 (all interfaces) is intended for a public ingress; set a specific host address to narrow exposure.
+      traefik_extra_networks:
+        type: list
+        elements: str
+        default: []
+        description:
+          - Further Quadlet .network files (e.g. hermes.network) Traefik joins, to reach containers kept off proxy_network.
+          - Each must exist before Traefik's unit names it, or Traefik won't start; give it a higher route metric than proxy_network.
