@@ -132,8 +132,8 @@
 # So create it through the CLI, once: `user add` for a login that already exists
 # makes Semaphore panic. The retries cover a fresh start, before the server has
 # migrated the database. It only reads, so it runs in check mode too; on a first
-# --check, before the container exists, it fails quietly and the next task reports
-# the admin as one it would create.
+# --check, before the container exists, it fails quietly. The next task is a
+# command, so check mode always reports it as skipped, never as a change.
 - name: Read Semaphore's users
   ansible.builtin.command:
     argv: "{{ semaphore_exec + ['/usr/local/bin/semaphore', 'user', 'list', '--no-config'] }}"
