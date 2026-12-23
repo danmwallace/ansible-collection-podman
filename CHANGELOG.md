@@ -7,6 +7,8 @@ and this collection adheres to [Semantic Versioning](https://semver.org/spec/v2.
 
 ## [Unreleased]
 
+## [0.8.3] - 2026-12-23
+
 ### Fixed
 
 - `semaphore`: the admin user is created. The role runs `semaphore server --no-config`, which skips the image's `server-wrapper`, the only thing that created the admin from `SEMAPHORE_ADMIN*`, so every deployment had no users and nobody could log in. After the services start, the role reads `semaphore user list` (retrying while a fresh server migrates its database) and runs `semaphore user add --admin` only when `semaphore_admin` is missing; adding an existing login makes Semaphore panic. The password is not on the command line: an `sh -c` script inside the container expands `SEMAPHORE_ADMIN_PASSWORD` from `semaphore.env`. The admin is created once and never updated, so changing `semaphore_admin_password` later does not change an existing admin's password. A first `--check` run still passes: the user list is read in check mode too, and when the container doesn't exist yet the admin is reported as one the run would create. Molecule now runs a `check` step before `converge`. New variable `semaphore_exec` (default `[podman, exec, semaphore]`), for Molecule's stub.
