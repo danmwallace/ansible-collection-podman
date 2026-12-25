@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 ---
 # renovate: datasource=docker depName=docker.io/semaphoreui/semaphore
-semaphore_version: v2.20.23
+semaphore_version: v2.20.26
 semaphore_hostname: semaphore.example.com
 semaphore_data_dir: /opt/podman/semaphore
 semaphore_postgres_db: semaphore
