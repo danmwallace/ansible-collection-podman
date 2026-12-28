@@ -58,3 +58,23 @@
 
     - name: Check what the socket proxy lets Traefik do
       ansible.builtin.include_tasks: tasks/proxy_access.yml
+
+    # Last, since the final case turns the dashboard off (#116).
+    - name: Check who the running Traefik lets into the dashboard
+      ansible.builtin.include_tasks: tasks/dashboard.yml
+      loop:
+        - name: login required
+          enabled: true
+          allowlist: ["0.0.0.0/0", "::/0"]
+          status: {anonymous: 401, login: 200}
+        - name: client not on the allowlist
+          enabled: true
+          allowlist: [192.0.2.0/24]
+          status: {anonymous: 403, login: 403}
+        - name: dashboard off
+          enabled: false
+          allowlist: []
+          status: {anonymous: 404, login: 404}
+      loop_control:
+        loop_var: traefik_upgrade_dashboard
+        label: "{{ traefik_upgrade_dashboard.name }}"

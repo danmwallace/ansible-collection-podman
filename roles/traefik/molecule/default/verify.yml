@@ -47,6 +47,25 @@
           - "'test-token-not-for-production' not in rendered"
           - "'CF_DNS_API_TOKEN' not in rendered"
           - "'EnvironmentFile=/opt/podman/traefik/traefik.env' in rendered"
+          # A routed dashboard carries every middleware it was given (#116).
+          - "'Label=traefik.http.routers.traefik.service=api@internal' in rendered.splitlines()"
+          - >-
+            'Label=traefik.http.routers.traefik.middlewares=dashboard-ip-allowlist@file,dashboard-basic-auth@file'
+            in rendered.splitlines()
+
+    - name: Read dynamic_conf.yml
+      ansible.builtin.slurp:
+        src: /opt/podman/traefik/conf.d/dynamic_conf.yml
+      register: traefik_dynamic_conf_contents
+
+    - name: Assert dynamic_conf.yml defines the dashboard middlewares
+      vars:
+        middlewares: "{{ (traefik_dynamic_conf_contents.content | b64decode | from_yaml).http.middlewares }}"
+      ansible.builtin.assert:
+        that:
+          - middlewares['dashboard-ip-allowlist'].ipAllowList.sourceRange == ['192.0.2.0/24', '2001:db8::/32']
+          - middlewares['dashboard-basic-auth'].basicAuth.users == ['test:$apr1$molecule$v5VXOTVYE32TVpokoQl/N0']
+          - "'secure-headers' in middlewares"
 
     - name: Stat traefik.env
       ansible.builtin.stat:
@@ -161,12 +180,12 @@
           - traefik_acme_json_stat.stat.exists
           - traefik_acme_json_stat.stat.mode == '0600'
 
-# With no extra networks the unit keeps exactly its own two.
-- name: Verify the default renders no extra network
+# With defaults the unit keeps exactly its own two networks and routes no dashboard.
+- name: Verify the defaults render no extra network and no dashboard
   hosts: molecule
   gather_facts: true
   tasks:
-    - name: Apply traefik role without extra networks
+    - name: Apply traefik role with its defaults
       ansible.builtin.include_role:
         name: danmwallace.podman.traefik
       vars:
@@ -183,3 +202,18 @@
       ansible.builtin.assert:
         that:
           - _traefik_default_unit.content | b64decode | regex_findall('(?m)^Network=.*$') == ['Network=proxy_network.network', 'Network=traefik-socket.network']
+
+    - name: Assert no dashboard router, and no Traefik label that would create one
+      ansible.builtin.assert:
+        that:
+          - _traefik_default_unit.content | b64decode | regex_findall('(?m)^Label=traefik') == []
+
+    - name: Read dynamic_conf.yml rendered with defaults
+      ansible.builtin.slurp:
+        src: /opt/podman/traefik/conf.d/dynamic_conf.yml
+      register: _traefik_default_dynamic_conf
+
+    - name: Assert the dashboard middlewares are gone
+      ansible.builtin.assert:
+        that:
+          - (_traefik_default_dynamic_conf.content | b64decode | from_yaml).http.middlewares.keys() | sort == ['compression', 'rate-limit', 'secure-headers']

@@ -34,6 +34,8 @@
     dest: "{{ traefik_data_dir }}/conf.d/dynamic_conf.yml"
     mode: "0600"
   become: true
+  # May hold the dashboard's password hashes, also in the lines a diff removes.
+  diff: false
   register: traefik_dynamic_config
 
 # The Cloudflare token lives only here (#80). An Environment= line would put it

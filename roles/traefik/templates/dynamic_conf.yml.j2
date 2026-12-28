@@ -27,6 +27,18 @@ http:
       rateLimit:
         average: 100
         burst: 50
+{% if traefik_dashboard_via_hostname and traefik_dashboard_ip_allowlist %}
+
+    dashboard-ip-allowlist:
+      ipAllowList:
+        sourceRange: {{ traefik_dashboard_ip_allowlist | to_json }}
+{% endif %}
+{% if traefik_dashboard_via_hostname and traefik_dashboard_basic_auth_users %}
+
+    dashboard-basic-auth:
+      basicAuth:
+        users: {{ traefik_dashboard_basic_auth_users | to_json }}
+{% endif %}
 
   serversTransports:
     # Used exclusively for backends with self-signed certs (e.g. UniFi on port 8443).

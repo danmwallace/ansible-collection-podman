@@ -22,3 +22,7 @@
         traefik_cloudflare_api_token: test-token-not-for-production  # molecule-test-only: fake value, not a real credential
         traefik_extra_networks:
           - extra-test.network
+        traefik_dashboard_via_hostname: true
+        traefik_dashboard_ip_allowlist: [192.0.2.0/24, 2001:db8::/32]
+        traefik_dashboard_basic_auth_users:
+          - "test:$apr1$molecule$v5VXOTVYE32TVpokoQl/N0"  # molecule-test-only: hash of a fake password

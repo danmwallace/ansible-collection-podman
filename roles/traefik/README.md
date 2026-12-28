@@ -34,7 +34,10 @@ live reload.
 | Variable | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `traefik_version` | str | no | `v3.7.19` | Traefik image tag pulled from `docker.io/library/traefik`. |
-| `traefik_hostname` | str | yes | — | Hostname for the Traefik dashboard (e.g. `traefik.example.com`). |
+| `traefik_hostname` | str | yes | — | Hostname for the Traefik dashboard (e.g. `traefik.example.com`). Only routed when `traefik_dashboard_via_hostname` is `true`. |
+| `traefik_dashboard_via_hostname` | bool | no | `false` | Route `traefik_hostname` on 443 to the dashboard and read-only API (`api@internal`). See [Dashboard](#dashboard). |
+| `traefik_dashboard_ip_allowlist` | list | no | `[]` | Client addresses or CIDRs allowed to open the dashboard; others get `403`. Empty adds no allowlist. |
+| `traefik_dashboard_basic_auth_users` | list | no | `[]` | htpasswd lines (`user:hash`) allowed to log in to the dashboard. Empty adds no login. **Supply from vault.** |
 | `traefik_data_dir` | str | no | `/opt/podman/traefik` | Host directory for Traefik config files and Let's Encrypt data. |
 | `traefik_cloudflare_email` | str | yes | — | Cloudflare account email for the ACME DNS challenge (`CF_API_EMAIL` and the ACME account email). |
 | `traefik_cloudflare_api_token` | str | yes | — | Cloudflare DNS API token (`CF_DNS_API_TOKEN`, needs `Zone.DNS` write). **Supply from vault.** Rendered only into `{{ traefik_data_dir }}/traefik.env` (root, 0600). |
@@ -89,8 +92,8 @@ set `traefik.*` labels on their Quadlet units.
    (mode `0644`): the image pin, published ports, config mounts, the `proxy_network`
    and `traefik-socket` networks, `Requires=`/`After=traefik-socket-proxy.service`,
    `AddHost=` entries for the host (see "Reaching services on the host"),
-   `CF_API_EMAIL` plus `EnvironmentFile=` for the token, and the dashboard router
-   labels.
+   `CF_API_EMAIL` plus `EnvironmentFile=` for the token, and, when
+   `traefik_dashboard_via_hostname` is `true`, the dashboard router labels.
 11. Enables and starts `traefik-socket-proxy.service` (with `daemon_reload: true`),
     then `traefik.service`.
 12. Restarts each unit whose files changed, at most once per run and in dependency
@@ -156,9 +159,32 @@ either gateway, but firewalld only trusts `proxy_network` (netavark leaves
 
 ### Dashboard
 
-`api.dashboard: true` with `api.insecure: false`; the dashboard is exposed only as the
-`api@internal` service on the `traefik` router at `Host(\`{{ traefik_hostname }}\`)`
-over `websecure`. No authentication middleware is attached by this role.
+Off by default. The dashboard and its API are read-only, but they list every router,
+backend URL and middleware, so up to 0.9.0 anyone who could reach 443 could read them
+without a login (#116). To turn it on, protected by an allowlist, a login, or both (a
+client must then pass both):
+
+```yaml
+traefik_dashboard_via_hostname: true
+traefik_dashboard_ip_allowlist:
+  - 192.0.2.0/24
+traefik_dashboard_basic_auth_users:
+  - "{{ vault_traefik_dashboard_user }}"  # from: htpasswd -nB <user>
+```
+
+The role then routes `Host(traefik_hostname)` on `websecure` to `api@internal` and
+attaches `dashboard-ip-allowlist@file` and `dashboard-basic-auth@file`, each only if its
+list is set. The variables have the same names and defaults in `danmwallace.docker.traefik`.
+Gotchas:
+
+- **No protection is enforced.** With the route on and both lists empty, the dashboard is
+  open to anyone who can reach 443, as it was before.
+- **Off means off everywhere.** `api.insecure` is `false` and no entrypoint listens on the
+  published `127.0.0.1:8081`, so there is no local dashboard to fall back to. Use
+  `podman logs traefik`, or turn the route on with an allowlist.
+- **The allowlist sees the connecting address.** Behind another proxy or a tunnel that is
+  the proxy's address, not the client's. Check the client address in Traefik's access log
+  (`podman logs traefik`) before relying on it.
 
 ### Static configuration
 
@@ -170,14 +196,16 @@ checks and anonymous usage reporting are disabled.
 
 ### Dynamic configuration
 
-`dynamic_conf.yml.j2` contains no Jinja2 substitutions. It ships a `secure-headers`
+`dynamic_conf.yml.j2` ships a `secure-headers`
 middleware (HSTS with preload, `X-Frame-Options: SAMEORIGIN`, `nosniff`,
 `referrerPolicy: same-origin`, `X-Forwarded-Proto: https`), a `compression` middleware,
 a `rate-limit` middleware (average 100, burst 50), and a default TLS options block
 enforcing TLS 1.2+ with three explicit ECDHE cipher suites. It also defines a
 `unifi-insecure-transport` server transport with `insecureSkipVerify: true`, intended
 only for backends with self-signed certificates (the UniFi controller on 8443); do not
-reference it from other services.
+reference it from other services. The dashboard's middlewares are added when they are set
+(see [Dashboard](#dashboard)); the task sets `diff: false` because the file can then hold
+password hashes.
 
 ### Podman socket proxy
 
@@ -250,7 +278,9 @@ Gotchas:
   router (proof that discovery works through the proxy), and checks that the running
   Traefik has no socket mount and no `label=disable`. A final check runs requests from
   inside Traefik: listing containers through the proxy works, while `POST` create,
-  `/info`, `/images` and `/networks` get `403`, and external DNS still resolves.
+  `/info`, `/images` and `/networks` get `403`, and external DNS still resolves. Last, it
+  requests the API with the login required (`401`, then `200` with the password), from a
+  client off the allowlist (`403`), and with the dashboard off (`404`).
 - `check` runs the role with `--check` on a fresh host (rootful Podman, real systemd,
   nothing deployed) and asserts that it passes and leaves no files or units behind.
   `--check` never writes Quadlet files, so systemd has no unit to start. In check mode

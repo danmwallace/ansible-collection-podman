@@ -28,12 +28,22 @@ AddHost=host.docker.internal:{{ traefik_host_gateway }}
 {% endif %}
 Environment=CF_API_EMAIL={{ traefik_cloudflare_email }}
 EnvironmentFile={{ traefik_data_dir }}/traefik.env
+{% if traefik_dashboard_via_hostname %}
+{% set _middlewares = (['dashboard-ip-allowlist@file'] if traefik_dashboard_ip_allowlist else [])
+  + (['dashboard-basic-auth@file'] if traefik_dashboard_basic_auth_users else []) %}
 Label=traefik.enable=true
 Label=traefik.docker.network=systemd-proxy_network
 Label=traefik.http.routers.traefik.rule=Host(`{{ traefik_hostname }}`)
 Label=traefik.http.routers.traefik.entrypoints=websecure
 Label=traefik.http.routers.traefik.tls.certresolver=cloudflare
 Label=traefik.http.routers.traefik.service=api@internal
+{% if _middlewares %}
+Label=traefik.http.routers.traefik.middlewares={{ _middlewares | join(',') }}
+{% endif %}
+{% else %}
+# traefik_dashboard_via_hostname is false. Without traefik.enable=true Traefik
+# ignores its own container; with it, it would add a default router.
+{% endif %}
 
 [Service]
 Restart=always

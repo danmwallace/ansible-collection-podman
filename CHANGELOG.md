@@ -7,6 +7,25 @@ and this collection adheres to [Semantic Versioning](https://semver.org/spec/v2.
 
 ## [Unreleased]
 
+Upgrading turns the Traefik dashboard off and restarts Traefik once, which briefly interrupts HTTPS for every routed service. Set `traefik_dashboard_via_hostname: true` to keep the dashboard.
+
+### Security
+
+- `traefik`: **the dashboard is no longer routed by default** (#116). The role always routed `traefik_hostname` on 443 to `api@internal` with no login, so anyone who could reach the host could read every router, backend URL and middleware. The new `traefik_dashboard_via_hostname` (default `false`) turns the route on, and `traefik_dashboard_ip_allowlist` (addresses or CIDRs) and `traefik_dashboard_basic_auth_users` (htpasswd lines) protect it with Traefik's `ipAllowList` and `basicAuth`. `danmwallace.docker.traefik` uses the same names. The `dynamic_conf.yml` task no longer shows a diff, since the file can hold password hashes.
+
+### Added
+
+- CI: a `molecule` job runs the roles' molecule scenarios on every push to `main` and every PR, as in the docker, linux and hermes collections. A PR runs only the scenarios of the roles it touches (and of roles that call one of them); changes to `galaxy.yml`, `.config/molecule/`, the workflow or `.github/scripts/molecule_matrix.py` run them all.
+- Renovate tracks the instance images in molecule `create.yml` files, all in one PR.
+
+### Changed
+
+- Molecule: the Fedora scenarios run on Fedora 45 instead of 42, which is end-of-life (#110).
+
+### Fixed
+
+- Molecule: the `arcane`, `dashy`, `grimmory`, `it_tools`, `librechat`, `n8n` and `semaphore` verify playbooks no longer assert literal image tags. They read the pins from the role's `defaults/main.yml`, or from the unit template for the postgres images. All but `it_tools` and `semaphore` were already failing against tags Renovate had moved. The `arcane` `upgrade` scenario reads its starting socket-proxy pin from the defaults for the same reason.
+
 ## [0.9.0] - 2026-12-23
 
 ### Added

@@ -1,0 +1,50 @@
+---
+# One ../verify.yml dashboard case; traefik_upgrade_dashboard holds its inputs
+# and the HTTP status expected without and with the login.
+- name: "Re-apply the traefik role ({{ traefik_upgrade_dashboard.name }})"
+  ansible.builtin.include_role:
+    name: danmwallace.podman.traefik
+  vars:
+    traefik_hostname: traefik.test.local
+    traefik_cloudflare_api_token: test-cloudflare-token-2  # molecule-test-only: fake value, not a real credential
+    traefik_cloudflare_email: test@test.local
+    traefik_dashboard_via_hostname: "{{ traefik_upgrade_dashboard.enabled }}"
+    traefik_dashboard_ip_allowlist: "{{ traefik_upgrade_dashboard.allowlist }}"
+    traefik_dashboard_basic_auth_users:
+      - "test:$apr1$molecule$v5VXOTVYE32TVpokoQl/N0"  # molecule-test-only: hash of the fake password below
+
+# Traefik answers 404 until its Docker provider has listed the containers, so the
+# "off" case only means something once this Traefik process has done that.
+- name: "Read when the running Traefik started ({{ traefik_upgrade_dashboard.name }})"
+  ansible.builtin.command:
+    argv: [podman, container, inspect, traefik, "--format={{ '{{' }}.State.StartedAt.Unix{{ '}}' }}"]
+  register: traefik_upgrade_dashboard_started
+  changed_when: false
+
+- name: "Wait up to 60s for it to list the containers ({{ traefik_upgrade_dashboard.name }})"
+  ansible.builtin.command:
+    argv: [podman, logs, "--since={{ traefik_upgrade_dashboard_started.stdout }}", traefik-socket-proxy]
+  register: traefik_upgrade_dashboard_proxy_log
+  until: (traefik_upgrade_dashboard_proxy_log.stdout ~ traefik_upgrade_dashboard_proxy_log.stderr) is search('/containers/json')
+  retries: 30
+  delay: 2
+  changed_when: false
+
+- name: "Request the API as each client ({{ traefik_upgrade_dashboard.name }})"
+  ansible.builtin.uri:
+    url: https://127.0.0.1/api/http/routers
+    headers: "{{ {'Host': 'traefik.test.local'} | combine(item.headers) }}"
+    validate_certs: false
+    status_code: "{{ traefik_upgrade_dashboard.status[item.client] }}"
+  register: traefik_upgrade_dashboard_response
+  until: traefik_upgrade_dashboard_response is succeeded
+  retries: 30
+  delay: 2
+  loop:
+    - client: anonymous
+      headers: {}
+    - client: login
+      headers:
+        Authorization: "Basic {{ 'test:dashboard-test' | b64encode }}"  # molecule-test-only: fake value, not a real credential
+  loop_control:
+    label: "{{ item.client }}"
