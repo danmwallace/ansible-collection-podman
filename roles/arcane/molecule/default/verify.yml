@@ -2,6 +2,9 @@
 - name: Verify
   hosts: molecule
   gather_facts: false
+  vars:
+    # Read the role defaults (not include_vars) so a Renovate bump to a pin keeps verify passing.
+    arcane_verify_defaults: "{{ lookup('ansible.builtin.file', playbook_dir ~ '/../../defaults/main.yml') | from_yaml }}"
   tasks:
     - name: Stat arcane Quadlet container unit
       ansible.builtin.stat:
@@ -79,7 +82,7 @@
       ansible.builtin.assert:
         that:
           - "'arcane.test.local' in rendered"
-          - "'Image=ghcr.io/getarcaneapp/manager:v3.1.1' in rendered"
+          - "('Image=ghcr.io/getarcaneapp/manager:' ~ arcane_verify_defaults.arcane_version) in rendered.splitlines()"
           - "'getarcaneapp/arcane:' not in rendered"
           - "'proxy_network.network' in rendered"
           - "'arcane.network' in rendered"
@@ -118,8 +121,9 @@
         rendered: "{{ arcane_socket_proxy_container_contents.content | b64decode }}"
       ansible.builtin.assert:
         that:
-          # 3.4 tag plus the multi-arch index digest, matching danmwallace.docker.arcane.
-          - "'Image=ghcr.io/tecnativa/docker-socket-proxy:3.4@sha256:027f9fa5ee70be5836eeaa10ce889d7a83f34a8db16a7f412818b92997e0beab' in rendered"
+          # A tag plus the multi-arch index digest, matching danmwallace.docker.arcane.
+          - "('Image=ghcr.io/tecnativa/docker-socket-proxy:' ~ arcane_verify_defaults.arcane_socket_proxy_version) in rendered.splitlines()"
+          - arcane_verify_defaults.arcane_socket_proxy_version is search('@sha256:[a-f0-9]{64}$')
           - "'Network=arcane-socket.network' in rendered"
           - "'/run/podman/podman.sock:/var/run/docker.sock:ro,z' in rendered"
           - "'SecurityLabelDisable=true' in rendered"

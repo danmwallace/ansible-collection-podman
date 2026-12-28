@@ -2,6 +2,9 @@
 - name: Verify
   hosts: molecule
   gather_facts: false
+  vars:
+    # Read the role defaults (not include_vars) so a Renovate bump to a pin keeps verify passing.
+    librechat_verify_defaults: "{{ lookup('ansible.builtin.file', playbook_dir ~ '/../../defaults/main.yml') | from_yaml }}"
   tasks:
     - name: Stat librechat-api.container unit
       ansible.builtin.stat:
@@ -96,7 +99,7 @@
         rendered: "{{ librechat_meilisearch_contents.content | b64decode }}"
       ansible.builtin.assert:
         that:
-          - "'Image=docker.io/getmeili/meilisearch:v1.57.0' in rendered"
+          - "('Image=' ~ librechat_verify_defaults.librechat_meilisearch_image) in rendered.splitlines()"
           - "'Environment=MEILI_UPGRADE_DB=true' in rendered"
           - "'test-meili-key' not in rendered"  # molecule-test-only: fake value, not a real credential
           - "'EnvironmentFile=/opt/podman/librechat/librechat-meilisearch.env' in rendered"

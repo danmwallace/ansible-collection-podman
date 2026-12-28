@@ -3,6 +3,9 @@
 - name: Verify
   hosts: molecule
   gather_facts: false
+  vars:
+    # Read the role defaults (not include_vars) so a Renovate bump to a pin keeps verify passing.
+    dashy_verify_defaults: "{{ lookup('ansible.builtin.file', playbook_dir ~ '/../../defaults/main.yml') | from_yaml }}"
   tasks:
     - name: Stat the dashy Quadlet container unit
       ansible.builtin.stat:
@@ -26,7 +29,7 @@
       ansible.builtin.assert:
         that:
           - "'home.test.local' in rendered"
-          - "'lissy93/dashy:4.9.0' in rendered"
+          - "('lissy93/dashy:' ~ dashy_verify_defaults.dashy_version) in rendered"
           - "'proxy_network.network' in rendered"
           - "'/opt/podman/dashy/config.yml' in rendered"
 

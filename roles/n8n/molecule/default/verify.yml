@@ -66,9 +66,14 @@
     - name: Assert n8n-postgres.container has pinned image and network
       vars:
         rendered: "{{ n8n_postgres_container_contents.content | b64decode }}"
+        n8n_verify_postgres_image: >-
+          {{ lookup('ansible.builtin.file', playbook_dir ~ '/../../templates/n8n-postgres.container.j2')
+          | regex_search('(?m)^Image=(.+)$', '\1') | first }}
       ansible.builtin.assert:
         that:
-          - "'postgres:17.11-alpine' in rendered"
+          # The tag is a literal in the template, where Renovate bumps it.
+          - n8n_verify_postgres_image is match('^docker[.]io/library/postgres:[0-9]+[.][0-9]+-alpine$')
+          - "('Image=' ~ n8n_verify_postgres_image) in rendered.splitlines()"
           - "'n8n.network' in rendered"
           - "'test-password' not in rendered"  # molecule-test-only: fake value, not a real credential
           - "'EnvironmentFile=/opt/podman/n8n/n8n-postgres.env' in rendered"

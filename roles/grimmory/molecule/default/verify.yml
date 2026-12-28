@@ -3,6 +3,9 @@
 - name: Verify
   hosts: molecule
   gather_facts: false
+  vars:
+    # Read the role defaults (not include_vars) so a Renovate bump to a pin keeps verify passing.
+    grimmory_verify_defaults: "{{ lookup('ansible.builtin.file', playbook_dir ~ '/../../defaults/main.yml') | from_yaml }}"
   tasks:
     - name: Stat the grimmory Quadlet container unit
       ansible.builtin.stat:
@@ -47,7 +50,7 @@
       ansible.builtin.assert:
         that:
           - "'books.test.local' in rendered"
-          - "'grimmory-tools/grimmory:v3.5.0' in rendered"
+          - "('grimmory-tools/grimmory:' ~ grimmory_verify_defaults.grimmory_image_tag) in rendered"
           - "'proxy_network.network' in rendered"
           - "'grimmory.network' in rendered"
           - "'grimmory-db' in rendered"
@@ -69,7 +72,7 @@
         rendered: "{{ grimmory_db_container_contents.content | b64decode }}"
       ansible.builtin.assert:
         that:
-          - "'Image=docker.io/library/mariadb:11.8.9' in rendered"
+          - "('Image=docker.io/library/mariadb:' ~ grimmory_verify_defaults.grimmory_db_image_tag) in rendered.splitlines()"
           - "'HealthCmd=healthcheck.sh --connect --innodb_initialized' in rendered"
           - "'HealthCmd=mysqladmin' not in rendered"
           - "'test-root-pass' not in (rendered | regex_findall('HealthCmd=.*') | join(' '))"  # molecule-test-only: fake value, not a real credential

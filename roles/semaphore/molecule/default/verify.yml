@@ -69,9 +69,14 @@
     - name: Assert semaphore-postgres.container has pinned image and network
       vars:
         rendered: "{{ semaphore_postgres_container_contents.content | b64decode }}"
+        semaphore_verify_postgres_image: >-
+          {{ lookup('ansible.builtin.file', playbook_dir ~ '/../../templates/semaphore-postgres.container.j2')
+          | regex_search('(?m)^Image=(.+)$', '\1') | first }}
       ansible.builtin.assert:
         that:
-          - "'postgres:17.11-alpine' in rendered"
+          # The tag is a literal in the template, where Renovate bumps it.
+          - semaphore_verify_postgres_image is match('^docker[.]io/library/postgres:[0-9]+[.][0-9]+-alpine$')
+          - "('Image=' ~ semaphore_verify_postgres_image) in rendered.splitlines()"
           - "'semaphore.network' in rendered"
           # Must bind PGDATA itself. Binding the parent (/var/lib/postgresql) leaves the
           # image's VOLUME /var/lib/postgresql/data as an anonymous volume, which --rm deletes.
