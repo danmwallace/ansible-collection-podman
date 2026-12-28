@@ -23,3 +23,12 @@
       ansible.builtin.shell:
         cmd: hosts="$(grep -v 'containers\.internal' /etc/hosts)" && printf '%s\n' "$hosts" > /etc/hosts
       changed_when: true
+
+    # Traefik joins this one for the dashboard checks, as it does hermes.network on ai01.
+    - name: Ensure an extra Quadlet network exists
+      ansible.builtin.copy:
+        dest: /etc/containers/systemd/extra-test.network
+        content: |
+          [Network]
+          NetworkName=extra-test
+        mode: "0644"

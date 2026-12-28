@@ -9,6 +9,8 @@
     traefik_hostname: traefik.test.local
     traefik_cloudflare_api_token: test-cloudflare-token-2  # molecule-test-only: fake value, not a real credential
     traefik_cloudflare_email: test@test.local
+    # Rootful bridge with an extra network, the setup of ai01.
+    traefik_extra_networks: [extra-test.network]
     traefik_dashboard_via_hostname: "{{ traefik_upgrade_dashboard.enabled }}"
     traefik_dashboard_local_port: "{{ traefik_upgrade_dashboard.local_port }}"
     traefik_dashboard_ip_allowlist: "{{ traefik_upgrade_dashboard.allowlist }}"
@@ -111,3 +113,32 @@
     status_code: -1
     timeout: 5
   loop: "{{ traefik_upgrade_dashboard_addresses.stdout_lines | map('split') | map(attribute=3) | map('split', '/') | map('first') | list }}"
+
+# The host got 200 or 401 above; other containers must not get that far, even
+# with the login (#116). Nothing answers when the local port is off.
+- name: "Request the local dashboard from another container ({{ traefik_upgrade_dashboard.name }})"
+  ansible.builtin.command:
+    argv:
+      - podman
+      - --cgroup-manager=cgroupfs
+      - run
+      - --rm
+      - --cgroups=disabled
+      - --network={{ item }}
+      - --entrypoint=wget
+      - docker.io/library/traefik:{{ traefik_upgrade_dashboard_image_tag }}
+      - -T5
+      - -q
+      - -O
+      - /dev/null
+      - "--header=Host: localhost"
+      - "--header=Authorization: Basic {{ 'test:dashboard-test' | b64encode }}"  # molecule-test-only: fake value, not a real credential
+      - http://traefik:8081/api/http/routers
+  vars:
+    traefik_upgrade_dashboard_image_tag: "{{ (lookup('ansible.builtin.file', playbook_dir ~ '/../../defaults/main.yml') | from_yaml).traefik_version }}"
+  register: traefik_upgrade_dashboard_container
+  changed_when: false
+  failed_when: >-
+    traefik_upgrade_dashboard_container.rc == 0
+    or ('403' if traefik_upgrade_dashboard.local_port else 'refused') not in traefik_upgrade_dashboard_container.stderr
+  loop: [systemd-proxy_network, extra-test]

@@ -74,27 +74,27 @@ set `traefik.*` labels on their Quadlet units.
 3. Renders the static configuration from `traefik.yml.j2` to
    `{{ traefik_data_dir }}/traefik.yml` (mode `0600`). Notifies `Restart traefik` on
    change.
-4. Renders the dynamic configuration from `dynamic_conf.yml.j2` to
-   `{{ traefik_data_dir }}/conf.d/dynamic_conf.yml` (mode `0600`). Notifies
-   `Restart traefik` on change.
-5. Renders `{{ traefik_data_dir }}/traefik.env` (root:root, mode `0600`) with
+4. Renders `{{ traefik_data_dir }}/traefik.env` (root:root, mode `0600`) with
    `CF_DNS_API_TOKEN`. The task sets `no_log: true` and `diff: false`, so the token
    never reaches Ansible output. Notifies `Restart traefik` on change.
-6. Writes `/etc/containers/systemd/proxy_network.network`, a minimal Quadlet network unit
+5. Writes `/etc/containers/systemd/proxy_network.network`, a minimal Quadlet network unit
    labelled `managed_by=ansible` (mode `0644`).
-7. Writes `/etc/containers/systemd/traefik-socket.network`, an `Internal=true` Quadlet
+6. Writes `/etc/containers/systemd/traefik-socket.network`, an `Internal=true` Quadlet
    network unit shared only by Traefik and its socket proxy.
-8. Renders `/etc/containers/systemd/traefik-socket-proxy.container` from
+7. Renders `/etc/containers/systemd/traefik-socket-proxy.container` from
    `traefik-socket-proxy.container.j2` (mode `0644`): the proxy image pin, the
    Podman socket mount, `SecurityLabelDisable=true`, and the API allowlist.
-9. Starts `proxy_network-network.service` so the network exists, and reads its gateway
+8. Starts `proxy_network-network.service` so the network exists, and reads its gateway
    with `podman network inspect`.
+9. Renders the dynamic configuration from `dynamic_conf.yml.j2` to
+   `{{ traefik_data_dir }}/conf.d/dynamic_conf.yml` (mode `0600`). Notifies
+   `Restart traefik` on change.
 10. Renders `/etc/containers/systemd/traefik.container` from `traefik.container.j2`
-   (mode `0644`): the image pin, published ports, config mounts, the `proxy_network`
-   and `traefik-socket` networks, `Requires=`/`After=traefik-socket-proxy.service`,
-   `AddHost=` entries for the host (see "Reaching services on the host"),
-   `CF_API_EMAIL` plus `EnvironmentFile=` for the token, and, when
-   `traefik_dashboard_via_hostname` is `true`, the dashboard router labels.
+    (mode `0644`): the image pin, published ports, config mounts, the `proxy_network`
+    and `traefik-socket` networks, `Requires=`/`After=traefik-socket-proxy.service`,
+    `AddHost=` entries for the host (see "Reaching services on the host"),
+    `CF_API_EMAIL` plus `EnvironmentFile=` for the token, and, when
+    `traefik_dashboard_via_hostname` is `true`, the dashboard router labels.
 11. Enables and starts `traefik-socket-proxy.service` (with `daemon_reload: true`),
     then `traefik.service`.
 12. Restarts each unit whose files changed, at most once per run and in dependency
@@ -186,13 +186,15 @@ attaches `dashboard-ip-allowlist@file` and `dashboard-basic-auth@file`, each onl
 list is set. The variables have the same names and defaults in `danmwallace.docker.traefik`.
 Gotchas:
 
-- **Containers can reach the local port.** Traefik has to listen on its container address
-  for the port to be published, so any container on `proxy_network` can read it at
-  `traefik:8081` by sending `Host: localhost`. Set `traefik_dashboard_basic_auth_users`, or
-  `traefik_dashboard_local_port: false`, if you don't trust them all.
+- **Other containers are refused on the local port.** Traefik has to listen on its
+  container address for the port to be published, so an allowlist
+  (`dashboard-local-allowlist`) admits only `proxy_network`'s gateway, the address
+  Podman's rootful bridge gives the host's own requests. Containers on Traefik's networks
+  get `403`. If `systemd-proxy_network` is recreated with another subnet, re-run the role;
+  until then the host gets `403` too.
 - **The local port only answers to `127.0.0.1` and `localhost`.** Any other `Host` gets
-  `404`, which stops DNS rebinding from a browser. The IP allowlist does not apply there,
-  because local clients arrive from the bridge gateway's address.
+  `404`, which stops DNS rebinding from a browser. `traefik_dashboard_ip_allowlist` does
+  not apply there.
 - **No protection is enforced on 443.** With the route on and both lists empty, the dashboard is
   open to anyone who can reach 443, as it was before.
 - **The allowlist sees the connecting address.** Behind another proxy or a tunnel that is
@@ -295,7 +297,8 @@ Gotchas:
   requests the API with the login required (`401`, then `200` with the password), from a
   client off the allowlist (`403`), and with the route off (`404`). It also checks that
   `127.0.0.1:8081` serves the dashboard when enabled, asks for the login when users are
-  set, rejects other host names, and that no other host address answers.
+  set, rejects other host names and other containers (`403`), and that no other host
+  address answers, with Traefik on an extra network as well.
 - `check` runs the role with `--check` on a fresh host (rootful Podman, real systemd,
   nothing deployed) and asserts that it passes and leaves no files or units behind.
   `--check` never writes Quadlet files, so systemd has no unit to start. In check mode

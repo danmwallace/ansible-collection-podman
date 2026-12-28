@@ -47,7 +47,7 @@
           - "'test-token-not-for-production' not in rendered"
           - "'CF_DNS_API_TOKEN' not in rendered"
           - "'EnvironmentFile=/opt/podman/traefik/traefik.env' in rendered"
-          - "'8081' not in rendered"
+          - rendered | regex_findall('(?m)^PublishPort=.*8081') == []
           # A routed dashboard carries every middleware it was given (#116).
           - "'Label=traefik.http.routers.traefik.service=api@internal' in rendered.splitlines()"
           - >-
@@ -232,12 +232,14 @@
         src: /opt/podman/traefik/conf.d/dynamic_conf.yml
       register: _traefik_default_dynamic_conf
 
-    - name: Assert only the local dashboard router is left, without the dashboard middlewares
+    - name: Assert only the local dashboard router and its allowlist are left
       vars:
         http_conf: "{{ (_traefik_default_dynamic_conf.content | b64decode | from_yaml).http }}"
       ansible.builtin.assert:
         that:
-          - http_conf.middlewares.keys() | sort == ['compression', 'rate-limit', 'secure-headers']
+          - http_conf.middlewares.keys() | sort == ['compression', 'dashboard-local-allowlist', 'rate-limit', 'secure-headers']
           - http_conf.routers.keys() | list == ['dashboard-local']
           - http_conf.routers['dashboard-local'].entryPoints == ['traefik']
-          - "'middlewares' not in http_conf.routers['dashboard-local']"
+          - http_conf.routers['dashboard-local'].middlewares == ['dashboard-local-allowlist']
+          # No gateway is read in this scenario, so the allowlist fails closed.
+          - http_conf.middlewares['dashboard-local-allowlist'].ipAllowList.sourceRange == ['127.0.0.1/32']

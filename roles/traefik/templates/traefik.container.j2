@@ -16,6 +16,8 @@ PublishPort=127.0.0.1:8081:8081
 Volume={{ traefik_data_dir }}/traefik.yml:/etc/traefik/traefik.yml:ro,z
 Volume={{ traefik_data_dir }}/conf.d:/etc/traefik/conf.d:ro,z
 Volume={{ traefik_data_dir }}/letsencrypt:/letsencrypt:z
+# Keep this network first: Podman forwards published ports to the first one, so
+# its gateway is the address the host's own requests to 127.0.0.1:8081 come from.
 Network=proxy_network.network
 # Internal-only network to traefik-socket-proxy; see traefik.yml.
 Network=traefik-socket.network
