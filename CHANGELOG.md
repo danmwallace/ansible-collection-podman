@@ -7,7 +7,7 @@ and this collection adheres to [Semantic Versioning](https://semver.org/spec/v2.
 
 ## [Unreleased]
 
-Upgrading turns the Traefik dashboard off and restarts Traefik once, which briefly interrupts HTTPS for every routed service. Set `traefik_dashboard_via_hostname: true` to keep the dashboard.
+Upgrading takes the Traefik dashboard off 443, serves it on the host's `127.0.0.1:8081` instead, and restarts Traefik once, which briefly interrupts HTTPS for every routed service. Set `traefik_dashboard_via_hostname: true` to keep it on 443.
 
 ### Security
 
@@ -24,6 +24,7 @@ Upgrading turns the Traefik dashboard off and restarts Traefik once, which brief
 
 ### Fixed
 
+- `traefik`: the dashboard answers on the host's `127.0.0.1:8081`. The port was published, but no entrypoint listened on it. A `traefik` entrypoint on `:8081` and a `dashboard-local` router, which answers only to `127.0.0.1` and `localhost`, now serve it, with the login if `traefik_dashboard_basic_auth_users` is set. The new `traefik_dashboard_local_port` (default `true`, as in `danmwallace.docker.traefik`) turns it off. Containers on `proxy_network` can also reach it at `traefik:8081` by sending `Host: localhost`.
 - Molecule: the `arcane`, `dashy`, `grimmory`, `it_tools`, `librechat`, `n8n` and `semaphore` verify playbooks no longer assert literal image tags. They read the pins from the role's `defaults/main.yml`, or from the unit template for the postgres images. All but `it_tools` and `semaphore` were already failing against tags Renovate had moved. The `arcane` `upgrade` scenario reads its starting socket-proxy pin from the defaults for the same reason.
 
 ## [0.9.0] - 2026-12-23

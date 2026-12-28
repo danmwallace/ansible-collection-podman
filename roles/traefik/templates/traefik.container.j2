@@ -10,7 +10,9 @@ After=network-online.target traefik-socket-proxy.service
 Image=docker.io/library/traefik:{{ traefik_version }}
 ContainerName=traefik
 PublishPort={{ traefik_https_bind_address }}:443:443
+{% if traefik_dashboard_local_port %}
 PublishPort=127.0.0.1:8081:8081
+{% endif %}
 Volume={{ traefik_data_dir }}/traefik.yml:/etc/traefik/traefik.yml:ro,z
 Volume={{ traefik_data_dir }}/conf.d:/etc/traefik/conf.d:ro,z
 Volume={{ traefik_data_dir }}/letsencrypt:/letsencrypt:z

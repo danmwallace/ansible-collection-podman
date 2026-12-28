@@ -1,4 +1,19 @@
 http:
+{% if traefik_dashboard_local_port %}
+  routers:
+    # The host's 127.0.0.1:8081. The Host rule stops DNS rebinding. No allowlist:
+    # local clients arrive from the bridge gateway's address.
+    dashboard-local:
+      entryPoints:
+        - traefik
+      rule: "Host(`127.0.0.1`) || Host(`localhost`)"
+      service: api@internal
+{% if traefik_dashboard_basic_auth_users %}
+      middlewares:
+        - dashboard-basic-auth
+{% endif %}
+
+{% endif %}
   middlewares:
     secure-headers:
       headers:
@@ -33,7 +48,7 @@ http:
       ipAllowList:
         sourceRange: {{ traefik_dashboard_ip_allowlist | to_json }}
 {% endif %}
-{% if traefik_dashboard_via_hostname and traefik_dashboard_basic_auth_users %}
+{% if (traefik_dashboard_via_hostname or traefik_dashboard_local_port) and traefik_dashboard_basic_auth_users %}
 
     dashboard-basic-auth:
       basicAuth:

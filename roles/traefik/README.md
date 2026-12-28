@@ -35,9 +35,10 @@ live reload.
 | --- | --- | --- | --- | --- |
 | `traefik_version` | str | no | `v3.7.19` | Traefik image tag pulled from `docker.io/library/traefik`. |
 | `traefik_hostname` | str | yes | — | Hostname for the Traefik dashboard (e.g. `traefik.example.com`). Only routed when `traefik_dashboard_via_hostname` is `true`. |
+| `traefik_dashboard_local_port` | bool | no | `true` | Serve the dashboard and read-only API on the host's `127.0.0.1:8081`. No login unless `traefik_dashboard_basic_auth_users` is set. `false` removes the port and its entrypoint. See [Dashboard](#dashboard). |
 | `traefik_dashboard_via_hostname` | bool | no | `false` | Route `traefik_hostname` on 443 to the dashboard and read-only API (`api@internal`). See [Dashboard](#dashboard). |
-| `traefik_dashboard_ip_allowlist` | list | no | `[]` | Client addresses or CIDRs allowed to open the dashboard; others get `403`. Empty adds no allowlist. |
-| `traefik_dashboard_basic_auth_users` | list | no | `[]` | htpasswd lines (`user:hash`) allowed to log in to the dashboard. Empty adds no login. **Supply from vault.** |
+| `traefik_dashboard_ip_allowlist` | list | no | `[]` | Client addresses or CIDRs allowed to open the dashboard on 443; others get `403`. Empty adds no allowlist. Does not apply to the local port. |
+| `traefik_dashboard_basic_auth_users` | list | no | `[]` | htpasswd lines (`user:hash`) allowed to log in to the dashboard, on 443 and on the local port. Empty adds no login. **Supply from vault.** |
 | `traefik_data_dir` | str | no | `/opt/podman/traefik` | Host directory for Traefik config files and Let's Encrypt data. |
 | `traefik_cloudflare_email` | str | yes | — | Cloudflare account email for the ACME DNS challenge (`CF_API_EMAIL` and the ACME account email). |
 | `traefik_cloudflare_api_token` | str | yes | — | Cloudflare DNS API token (`CF_DNS_API_TOKEN`, needs `Zone.DNS` write). **Supply from vault.** Rendered only into `{{ traefik_data_dir }}/traefik.env` (root, 0600). |
@@ -123,7 +124,7 @@ first run after upgrading rewrites the unit and restarts Traefik once. That run'
 | Host bind | Container port | Purpose |
 | --- | --- | --- |
 | `{{ traefik_https_bind_address }}:443` (default `0.0.0.0:443`) | 443 | `websecure` entrypoint (HTTPS) |
-| `127.0.0.1:8081` | 8081 | Loopback-only publish; no entrypoint is bound to it in `traefik.yml` |
+| `127.0.0.1:8081` | 8081 | `traefik` entrypoint: dashboard and API, loopback only (dropped when `traefik_dashboard_local_port` is `false`) |
 
 Port 80 is not published on the host; the `web` entrypoint's permanent redirect to
 `websecure` only applies to traffic that reaches the container. Publish port 80 if HTTP
@@ -159,10 +160,18 @@ either gateway, but firewalld only trusts `proxy_network` (netavark leaves
 
 ### Dashboard
 
-Off by default. The dashboard and its API are read-only, but they list every router,
-backend URL and middleware, so up to 0.9.0 anyone who could reach 443 could read them
-without a login (#116). To turn it on, protected by an allowlist, a login, or both (a
-client must then pass both):
+The dashboard and its API are read-only, but they list every router, backend URL and
+middleware. By default they are served only on the host's own `127.0.0.1:8081`
+(`traefik_dashboard_local_port`). From a workstation, open a tunnel and browse to
+<http://127.0.0.1:8081/dashboard/>:
+
+```bash
+ssh -L 8081:127.0.0.1:8081 <host>
+```
+
+Up to 0.9.0 the port was published but nothing listened on it, and the dashboard was
+routed on 443 without a login instead (#116). That route is now off by default. To turn it
+on, protected by an allowlist, a login, or both (a client must then pass both):
 
 ```yaml
 traefik_dashboard_via_hostname: true
@@ -177,11 +186,15 @@ attaches `dashboard-ip-allowlist@file` and `dashboard-basic-auth@file`, each onl
 list is set. The variables have the same names and defaults in `danmwallace.docker.traefik`.
 Gotchas:
 
-- **No protection is enforced.** With the route on and both lists empty, the dashboard is
+- **Containers can reach the local port.** Traefik has to listen on its container address
+  for the port to be published, so any container on `proxy_network` can read it at
+  `traefik:8081` by sending `Host: localhost`. Set `traefik_dashboard_basic_auth_users`, or
+  `traefik_dashboard_local_port: false`, if you don't trust them all.
+- **The local port only answers to `127.0.0.1` and `localhost`.** Any other `Host` gets
+  `404`, which stops DNS rebinding from a browser. The IP allowlist does not apply there,
+  because local clients arrive from the bridge gateway's address.
+- **No protection is enforced on 443.** With the route on and both lists empty, the dashboard is
   open to anyone who can reach 443, as it was before.
-- **Off means off everywhere.** `api.insecure` is `false` and no entrypoint listens on the
-  published `127.0.0.1:8081`, so there is no local dashboard to fall back to. Use
-  `podman logs traefik`, or turn the route on with an allowlist.
 - **The allowlist sees the connecting address.** Behind another proxy or a tunnel that is
   the proxy's address, not the client's. Check the client address in Traefik's access log
   (`podman logs traefik`) before relying on it.
@@ -203,7 +216,7 @@ a `rate-limit` middleware (average 100, burst 50), and a default TLS options blo
 enforcing TLS 1.2+ with three explicit ECDHE cipher suites. It also defines a
 `unifi-insecure-transport` server transport with `insecureSkipVerify: true`, intended
 only for backends with self-signed certificates (the UniFi controller on 8443); do not
-reference it from other services. The dashboard's middlewares are added when they are set
+reference it from other services. The dashboard's local router and middlewares are added when they are set
 (see [Dashboard](#dashboard)); the task sets `diff: false` because the file can then hold
 password hashes.
 
@@ -280,7 +293,9 @@ Gotchas:
   inside Traefik: listing containers through the proxy works, while `POST` create,
   `/info`, `/images` and `/networks` get `403`, and external DNS still resolves. Last, it
   requests the API with the login required (`401`, then `200` with the password), from a
-  client off the allowlist (`403`), and with the dashboard off (`404`).
+  client off the allowlist (`403`), and with the route off (`404`). It also checks that
+  `127.0.0.1:8081` serves the dashboard when enabled, asks for the login when users are
+  set, rejects other host names, and that no other host address answers.
 - `check` runs the role with `--check` on a fresh host (rootful Podman, real systemd,
   nothing deployed) and asserts that it passes and leaves no files or units behind.
   `--check` never writes Quadlet files, so systemd has no unit to start. In check mode

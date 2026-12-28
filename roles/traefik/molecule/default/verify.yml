@@ -47,6 +47,7 @@
           - "'test-token-not-for-production' not in rendered"
           - "'CF_DNS_API_TOKEN' not in rendered"
           - "'EnvironmentFile=/opt/podman/traefik/traefik.env' in rendered"
+          - "'8081' not in rendered"
           # A routed dashboard carries every middleware it was given (#116).
           - "'Label=traefik.http.routers.traefik.service=api@internal' in rendered.splitlines()"
           - >-
@@ -60,12 +61,14 @@
 
     - name: Assert dynamic_conf.yml defines the dashboard middlewares
       vars:
-        middlewares: "{{ (traefik_dynamic_conf_contents.content | b64decode | from_yaml).http.middlewares }}"
+        http_conf: "{{ (traefik_dynamic_conf_contents.content | b64decode | from_yaml).http }}"
+        middlewares: "{{ http_conf.middlewares }}"
       ansible.builtin.assert:
         that:
           - middlewares['dashboard-ip-allowlist'].ipAllowList.sourceRange == ['192.0.2.0/24', '2001:db8::/32']
           - middlewares['dashboard-basic-auth'].basicAuth.users == ['test:$apr1$molecule$v5VXOTVYE32TVpokoQl/N0']
           - "'secure-headers' in middlewares"
+          - "'routers' not in http_conf"
 
     - name: Stat traefik.env
       ansible.builtin.stat:
@@ -168,6 +171,8 @@
           - "'/letsencrypt/acme.json' in rendered"
           - "'endpoint: \"tcp://traefik-socket-proxy:2375\"' in rendered"
           - "'docker.sock' not in rendered"
+          # Converge turns the local dashboard port off.
+          - (rendered | from_yaml).entryPoints.keys() | sort == ['web', 'websecure']
 
     - name: Stat acme.json
       ansible.builtin.stat:
@@ -208,12 +213,31 @@
         that:
           - _traefik_default_unit.content | b64decode | regex_findall('(?m)^Label=traefik') == []
 
+    - name: Read traefik.yml rendered with defaults
+      ansible.builtin.slurp:
+        src: /opt/podman/traefik/traefik.yml
+      register: _traefik_default_static_conf
+
+    - name: Assert the local dashboard port is served and published on loopback only
+      vars:
+        static_conf: "{{ _traefik_default_static_conf.content | b64decode | from_yaml }}"
+      ansible.builtin.assert:
+        that:
+          - not static_conf.api.insecure
+          - static_conf.entryPoints.traefik.address == ':8081'
+          - _traefik_default_unit.content | b64decode | regex_findall('(?m)^PublishPort=.*8081.*$') == ['PublishPort=127.0.0.1:8081:8081']
+
     - name: Read dynamic_conf.yml rendered with defaults
       ansible.builtin.slurp:
         src: /opt/podman/traefik/conf.d/dynamic_conf.yml
       register: _traefik_default_dynamic_conf
 
-    - name: Assert the dashboard middlewares are gone
+    - name: Assert only the local dashboard router is left, without the dashboard middlewares
+      vars:
+        http_conf: "{{ (_traefik_default_dynamic_conf.content | b64decode | from_yaml).http }}"
       ansible.builtin.assert:
         that:
-          - (_traefik_default_dynamic_conf.content | b64decode | from_yaml).http.middlewares.keys() | sort == ['compression', 'rate-limit', 'secure-headers']
+          - http_conf.middlewares.keys() | sort == ['compression', 'rate-limit', 'secure-headers']
+          - http_conf.routers.keys() | list == ['dashboard-local']
+          - http_conf.routers['dashboard-local'].entryPoints == ['traefik']
+          - "'middlewares' not in http_conf.routers['dashboard-local']"

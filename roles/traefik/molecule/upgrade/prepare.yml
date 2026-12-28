@@ -3,8 +3,9 @@
   hosts: molecule
   gather_facts: false
   tasks:
-    - name: Install Python 3, sudo and Podman
-      ansible.builtin.raw: dnf install -y python3 sudo podman
+    # iproute has the ss and ip that the dashboard checks use.
+    - name: Install Python 3, sudo, Podman and iproute
+      ansible.builtin.raw: dnf install -y python3 sudo podman iproute
       changed_when: false
 
     # traefik-socket-proxy (and the 0.7.1 Traefik in converge) reads this socket.

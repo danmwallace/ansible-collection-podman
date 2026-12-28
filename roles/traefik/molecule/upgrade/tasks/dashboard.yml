@@ -1,6 +1,7 @@
 ---
 # One ../verify.yml dashboard case; traefik_upgrade_dashboard holds its inputs
-# and the HTTP status expected without and with the login.
+# and the HTTP status expected without and with the login, on 443 and on the
+# local port (-1: connection refused).
 - name: "Re-apply the traefik role ({{ traefik_upgrade_dashboard.name }})"
   ansible.builtin.include_role:
     name: danmwallace.podman.traefik
@@ -9,9 +10,9 @@
     traefik_cloudflare_api_token: test-cloudflare-token-2  # molecule-test-only: fake value, not a real credential
     traefik_cloudflare_email: test@test.local
     traefik_dashboard_via_hostname: "{{ traefik_upgrade_dashboard.enabled }}"
+    traefik_dashboard_local_port: "{{ traefik_upgrade_dashboard.local_port }}"
     traefik_dashboard_ip_allowlist: "{{ traefik_upgrade_dashboard.allowlist }}"
-    traefik_dashboard_basic_auth_users:
-      - "test:$apr1$molecule$v5VXOTVYE32TVpokoQl/N0"  # molecule-test-only: hash of the fake password below
+    traefik_dashboard_basic_auth_users: "{{ traefik_upgrade_dashboard.users }}"
 
 # Traefik answers 404 until its Docker provider has listed the containers, so the
 # "off" case only means something once this Traefik process has done that.
@@ -48,3 +49,65 @@
         Authorization: "Basic {{ 'test:dashboard-test' | b64encode }}"  # molecule-test-only: fake value, not a real credential
   loop_control:
     label: "{{ item.client }}"
+
+# Traefik serves by now, so a refused connection here is not a slow start.
+- name: "Request the dashboard on the local port ({{ traefik_upgrade_dashboard.name }})"
+  ansible.builtin.uri:
+    url: http://127.0.0.1:8081{{ item.0 }}
+    # molecule-test-only: fake value, not a real credential
+    headers: "{{ {'Authorization': 'Basic ' ~ ('test:dashboard-test' | b64encode)} if item.1 == 'login' else {} }}"
+    status_code: "{{ traefik_upgrade_dashboard.local_status[item.1] }}"
+    timeout: 5
+  loop: "{{ ['/dashboard/', '/api/http/routers'] | product(['anonymous', 'login']) | list }}"
+
+- name: "Request the local port under another host name ({{ traefik_upgrade_dashboard.name }})"
+  ansible.builtin.uri:
+    url: http://127.0.0.1:8081/api/http/routers
+    headers:
+      Host: rebind.test.local
+    status_code: "{{ 404 if traefik_upgrade_dashboard.local_port else -1 }}"
+    timeout: 5
+
+# Rootful Podman publishes ports with firewall rules, not a listening socket, so
+# ss alone can't prove the binding: read it from Podman, and probe below.
+- name: "Read the published ports ({{ traefik_upgrade_dashboard.name }})"
+  ansible.builtin.command:
+    argv: [podman, port, traefik]
+  register: traefik_upgrade_dashboard_ports
+  changed_when: false
+
+- name: "List listeners on port 8081 ({{ traefik_upgrade_dashboard.name }})"
+  ansible.builtin.command:
+    argv: [ss, -Hltn, "sport = :8081"]
+  register: traefik_upgrade_dashboard_listeners
+  changed_when: false
+
+- name: "List the host's non-loopback addresses ({{ traefik_upgrade_dashboard.name }})"
+  ansible.builtin.command:
+    argv: [ip, -4, -o, addr, show, scope, global]
+  register: traefik_upgrade_dashboard_addresses
+  changed_when: false
+
+- name: "Assert 8081 is published on 127.0.0.1 only, and only when it should be ({{ traefik_upgrade_dashboard.name }})"
+  ansible.builtin.assert:
+    that:
+      - >-
+        traefik_upgrade_dashboard_ports.stdout_lines | select('search', '8081') | list
+        == (['8081/tcp -> 127.0.0.1:8081'] if traefik_upgrade_dashboard.local_port else [])
+      - >-
+        traefik_upgrade_dashboard_listeners.stdout_lines | map('split') | map(attribute=3)
+        | reject('equalto', '127.0.0.1:8081') | list | length == 0
+      - traefik_upgrade_dashboard_addresses.stdout_lines | length > 0
+    fail_msg: >-
+      ports: {{ traefik_upgrade_dashboard_ports.stdout_lines }};
+      listeners: {{ traefik_upgrade_dashboard_listeners.stdout_lines }};
+      addresses: {{ traefik_upgrade_dashboard_addresses.stdout_lines }}
+
+- name: "Assert every other host address refuses 8081 ({{ traefik_upgrade_dashboard.name }})"
+  ansible.builtin.uri:
+    url: "http://{{ item }}:8081/api/http/routers"
+    headers:
+      Host: localhost
+    status_code: -1
+    timeout: 5
+  loop: "{{ traefik_upgrade_dashboard_addresses.stdout_lines | map('split') | map(attribute=3) | map('split', '/') | map('first') | list }}"
