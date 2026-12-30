@@ -7,7 +7,9 @@
   hosts: molecule
   gather_facts: false
   vars:
-    arcane_upgrade_default_socket_proxy: "3.4@sha256:027f9fa5ee70be5836eeaa10ce889d7a83f34a8db16a7f412818b92997e0beab"
+    # What converge deployed: the role default, so a Renovate bump keeps verify passing.
+    arcane_upgrade_default_socket_proxy: >-
+      {{ (lookup('ansible.builtin.file', playbook_dir ~ '/../../defaults/main.yml') | from_yaml).arcane_socket_proxy_version }}
     arcane_upgrade_rounds:
       - name: Arcane version bump
         arcane_version: v3.1.1

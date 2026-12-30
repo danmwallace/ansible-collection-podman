@@ -47,6 +47,28 @@
           - "'test-token-not-for-production' not in rendered"
           - "'CF_DNS_API_TOKEN' not in rendered"
           - "'EnvironmentFile=/opt/podman/traefik/traefik.env' in rendered"
+          - rendered | regex_findall('(?m)^PublishPort=.*8081') == []
+          # A routed dashboard carries every middleware it was given (#116).
+          - "'Label=traefik.http.routers.traefik.service=api@internal' in rendered.splitlines()"
+          - >-
+            'Label=traefik.http.routers.traefik.middlewares=dashboard-ip-allowlist@file,dashboard-basic-auth@file'
+            in rendered.splitlines()
+
+    - name: Read dynamic_conf.yml
+      ansible.builtin.slurp:
+        src: /opt/podman/traefik/conf.d/dynamic_conf.yml
+      register: traefik_dynamic_conf_contents
+
+    - name: Assert dynamic_conf.yml defines the dashboard middlewares
+      vars:
+        http_conf: "{{ (traefik_dynamic_conf_contents.content | b64decode | from_yaml).http }}"
+        middlewares: "{{ http_conf.middlewares }}"
+      ansible.builtin.assert:
+        that:
+          - middlewares['dashboard-ip-allowlist'].ipAllowList.sourceRange == ['192.0.2.0/24', '2001:db8::/32']
+          - middlewares['dashboard-basic-auth'].basicAuth.users == ['test:$apr1$molecule$v5VXOTVYE32TVpokoQl/N0']
+          - "'secure-headers' in middlewares"
+          - "'routers' not in http_conf"
 
     - name: Stat traefik.env
       ansible.builtin.stat:
@@ -149,6 +171,8 @@
           - "'/letsencrypt/acme.json' in rendered"
           - "'endpoint: \"tcp://traefik-socket-proxy:2375\"' in rendered"
           - "'docker.sock' not in rendered"
+          # Converge turns the local dashboard port off.
+          - (rendered | from_yaml).entryPoints.keys() | sort == ['web', 'websecure']
 
     - name: Stat acme.json
       ansible.builtin.stat:
@@ -161,12 +185,12 @@
           - traefik_acme_json_stat.stat.exists
           - traefik_acme_json_stat.stat.mode == '0600'
 
-# With no extra networks the unit keeps exactly its own two.
-- name: Verify the default renders no extra network
+# With defaults the unit keeps exactly its own two networks and routes no dashboard.
+- name: Verify the defaults render no extra network and no dashboard
   hosts: molecule
   gather_facts: true
   tasks:
-    - name: Apply traefik role without extra networks
+    - name: Apply traefik role with its defaults
       ansible.builtin.include_role:
         name: danmwallace.podman.traefik
       vars:
@@ -183,3 +207,39 @@
       ansible.builtin.assert:
         that:
           - _traefik_default_unit.content | b64decode | regex_findall('(?m)^Network=.*$') == ['Network=proxy_network.network', 'Network=traefik-socket.network']
+
+    - name: Assert no dashboard router, and no Traefik label that would create one
+      ansible.builtin.assert:
+        that:
+          - _traefik_default_unit.content | b64decode | regex_findall('(?m)^Label=traefik') == []
+
+    - name: Read traefik.yml rendered with defaults
+      ansible.builtin.slurp:
+        src: /opt/podman/traefik/traefik.yml
+      register: _traefik_default_static_conf
+
+    - name: Assert the local dashboard port is served and published on loopback only
+      vars:
+        static_conf: "{{ _traefik_default_static_conf.content | b64decode | from_yaml }}"
+      ansible.builtin.assert:
+        that:
+          - not static_conf.api.insecure
+          - static_conf.entryPoints.traefik.address == ':8081'
+          - _traefik_default_unit.content | b64decode | regex_findall('(?m)^PublishPort=.*8081.*$') == ['PublishPort=127.0.0.1:8081:8081']
+
+    - name: Read dynamic_conf.yml rendered with defaults
+      ansible.builtin.slurp:
+        src: /opt/podman/traefik/conf.d/dynamic_conf.yml
+      register: _traefik_default_dynamic_conf
+
+    - name: Assert only the local dashboard router and its allowlist are left
+      vars:
+        http_conf: "{{ (_traefik_default_dynamic_conf.content | b64decode | from_yaml).http }}"
+      ansible.builtin.assert:
+        that:
+          - http_conf.middlewares.keys() | sort == ['compression', 'dashboard-local-allowlist', 'rate-limit', 'secure-headers']
+          - http_conf.routers.keys() | list == ['dashboard-local']
+          - http_conf.routers['dashboard-local'].entryPoints == ['traefik']
+          - http_conf.routers['dashboard-local'].middlewares == ['dashboard-local-allowlist']
+          # No gateway is read in this scenario, so the allowlist fails closed.
+          - http_conf.middlewares['dashboard-local-allowlist'].ipAllowList.sourceRange == ['127.0.0.1/32']

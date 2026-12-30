@@ -1,4 +1,19 @@
 http:
+{% if traefik_dashboard_local_port %}
+  routers:
+    # The host's 127.0.0.1:8081. The Host rule stops DNS rebinding.
+    dashboard-local:
+      entryPoints:
+        - traefik
+      rule: "Host(`127.0.0.1`) || Host(`localhost`)"
+      service: api@internal
+      middlewares:
+        - dashboard-local-allowlist
+{% if traefik_dashboard_basic_auth_users %}
+        - dashboard-basic-auth
+{% endif %}
+
+{% endif %}
   middlewares:
     secure-headers:
       headers:
@@ -27,6 +42,27 @@ http:
       rateLimit:
         average: 100
         burst: 50
+{% if traefik_dashboard_local_port %}
+
+    # Podman forwards the host's requests from proxy_network's gateway; containers
+    # on Traefik's networks arrive from their own addresses and get 403. Without a
+    # known gateway nothing matches, so it fails closed.
+    dashboard-local-allowlist:
+      ipAllowList:
+        sourceRange: {{ [(traefik_host_gateway or '127.0.0.1') ~ '/32'] | to_json }}
+{% endif %}
+{% if traefik_dashboard_via_hostname and traefik_dashboard_ip_allowlist %}
+
+    dashboard-ip-allowlist:
+      ipAllowList:
+        sourceRange: {{ traefik_dashboard_ip_allowlist | to_json }}
+{% endif %}
+{% if (traefik_dashboard_via_hostname or traefik_dashboard_local_port) and traefik_dashboard_basic_auth_users %}
+
+    dashboard-basic-auth:
+      basicAuth:
+        users: {{ traefik_dashboard_basic_auth_users | to_json }}
+{% endif %}
 
   serversTransports:
     # Used exclusively for backends with self-signed certs (e.g. UniFi on port 8443).

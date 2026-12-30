@@ -14,6 +14,8 @@
     traefik_socket_proxy_version: "{{ traefik_upgrade_round.socket_proxy }}"
     traefik_cloudflare_api_token: "{{ traefik_upgrade_round.token }}"
     traefik_cloudflare_email: test@test.local
+    # The discovery check below reads Traefik's own router through the API.
+    traefik_dashboard_via_hostname: true
 
 # A real play runs notified handlers before it ends; without this they would
 # only run once, after the last round.

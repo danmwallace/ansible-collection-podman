@@ -25,3 +25,20 @@ traefik_https_bind_address: "0.0.0.0"
 # doesn't start: run the role that creates it first. Give such a network a
 # higher route metric than proxy_network so Traefik's default route stays there.
 traefik_extra_networks: []
+
+# Serve the dashboard and API on the host's own 127.0.0.1:8081. No login unless
+# traefik_dashboard_basic_auth_users is set.
+traefik_dashboard_local_port: true
+
+# Route traefik_hostname to the dashboard and API (api@internal) on 443. Off by
+# default: the API lists every router, backend URL and middleware to anyone who
+# can reach 443. Set at least one of the two lists below when turning it on.
+traefik_dashboard_via_hostname: false
+
+# Client CIDRs allowed to open the dashboard on 443 (ipAllowList); others get 403.
+# Does not apply to the local port.
+traefik_dashboard_ip_allowlist: []
+
+# htpasswd lines "user:hash" (basicAuth), from `htpasswd -nB <user>`, required on
+# 443 and on the local port. Supply from vault. Empty: no login.
+traefik_dashboard_basic_auth_users: []

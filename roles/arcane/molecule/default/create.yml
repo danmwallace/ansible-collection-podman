@@ -6,7 +6,7 @@
     - name: Start podman-arcane-instance container
       containers.podman.podman_container:
         name: podman-arcane-instance
-        image: docker.io/jrei/systemd-fedora:42
+        image: docker.io/jrei/systemd-fedora:45
         state: started
         command: /sbin/init
         privileged: true

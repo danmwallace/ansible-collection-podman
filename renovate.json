@@ -46,6 +46,17 @@
         "(?:image:|Image=)\\s*[\"']?(?<depName>[a-z0-9][a-z0-9._/-]*):(?<currentValue>[A-Za-z0-9][A-Za-z0-9._-]*)(?:@(?<currentDigest>sha256:[a-f0-9]{64}))?"
       ],
       "datasourceTemplate": "docker"
+    },
+    {
+      "customType": "regex",
+      "description": "Molecule instance images (image: in create.yml, e.g. jrei/systemd-fedora); the 'molecule test images' rule below puts them all in one PR",
+      "managerFilePatterns": [
+        "/^roles/[^/]+/molecule/[^/]+/create\\.ya?ml$/"
+      ],
+      "matchStrings": [
+        "\\bimage:\\s*[\"']?(?<depName>[a-z0-9][a-z0-9._/-]*):(?<currentValue>[A-Za-z0-9][A-Za-z0-9._-]*)(?:@(?<currentDigest>sha256:[a-f0-9]{64}))?"
+      ],
+      "datasourceTemplate": "docker"
     }
   ],
   "packageRules": [
@@ -74,7 +85,7 @@
       "automerge": false
     },
     {
-      "description": "Molecule test images (e.g. the Fedora base in molecule Containerfiles) move together in one PR, not one per role; majors still get their own PR",
+      "description": "Molecule test images (the instance images in molecule create.yml) move together in one PR, not one per role; majors still get their own PR",
       "matchFileNames": [
         "roles/*/molecule/**"
       ],

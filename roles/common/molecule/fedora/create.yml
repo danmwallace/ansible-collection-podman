@@ -6,7 +6,7 @@
     - name: Start podman-common-fedora-instance container
       containers.podman.podman_container:
         name: podman-common-fedora-instance
-        image: docker.io/jrei/systemd-fedora:42
+        image: docker.io/jrei/systemd-fedora:45
         hostname: podman-common-fedora-instance
         state: started
         command: /sbin/init

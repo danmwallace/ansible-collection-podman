@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: MIT
+---
+# IPv4 gateway of proxy_network, from the "Read the proxy_network gateway" task;
+# empty when the network could not be read (e.g. --check on a fresh host).
+traefik_host_gateway: >-
+  {{ (traefik_proxy_network_info | default({})).stdout | default('[]', true) | from_json
+  | map(attribute='subnets', default=[]) | flatten
+  | map(attribute='gateway', default='') | select('search', '[.]') | first | default('') }}

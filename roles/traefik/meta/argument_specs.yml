@@ -12,7 +12,7 @@ argument_specs:
       traefik_hostname:
         type: str
         required: true
-        description: Hostname for the Traefik dashboard (e.g. traefik.example.com).
+        description: Hostname for the Traefik dashboard (e.g. traefik.example.com). Only routed when traefik_dashboard_via_hostname is true.
       traefik_data_dir:
         type: str
         default: /opt/podman/traefik
@@ -45,3 +45,29 @@ argument_specs:
         description:
           - Further Quadlet .network files (e.g. hermes.network) Traefik joins, to reach containers kept off proxy_network.
           - Each must exist before Traefik's unit names it, or Traefik won't start; give it a higher route metric than proxy_network.
+      traefik_dashboard_local_port:
+        type: bool
+        default: true
+        description:
+          - Serve the dashboard and read-only API on 127.0.0.1:8081 of the host. No login unless traefik_dashboard_basic_auth_users is set.
+          - false removes the published port and the entrypoint behind it.
+      traefik_dashboard_via_hostname:
+        type: bool
+        default: false
+        description:
+          - Route traefik_hostname on port 443 to the dashboard and read-only API (api@internal).
+          - Protect it with traefik_dashboard_ip_allowlist and/or traefik_dashboard_basic_auth_users; without either, anyone who can reach 443 can read it.
+      traefik_dashboard_ip_allowlist:
+        type: list
+        elements: str
+        default: []
+        description:
+          - Client addresses or CIDRs allowed to open the dashboard on 443; others get 403. Empty adds no allowlist.
+          - Does not apply to the local port.
+      traefik_dashboard_basic_auth_users:
+        type: list
+        elements: str
+        default: []
+        description:
+          - htpasswd entries (user:hash, bcrypt recommended) allowed to log in to the dashboard, on 443 and on the local port.
+          - Empty adds no login. Supply from vault.

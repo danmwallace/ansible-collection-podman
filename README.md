@@ -9,7 +9,7 @@ and exposed via a Traefik reverse proxy for TLS termination.
 ## Requirements
 
 - Ansible >= 2.16
-- Fedora Server (tested on Fedora 42+; Quadlet support requires Podman 4.4+)
+- Fedora Server (tested on Fedora 45; Quadlet support requires Podman 4.4+)
 - Collection dependencies (from `galaxy.yml`):
   - `containers.podman >= 1.11.0`
   - `ansible.posix >= 1.5.0`

@@ -28,14 +28,6 @@
   become: true
   register: traefik_static_config
 
-- name: Render traefik dynamic configuration
-  ansible.builtin.template:
-    src: dynamic_conf.yml.j2
-    dest: "{{ traefik_data_dir }}/conf.d/dynamic_conf.yml"
-    mode: "0600"
-  become: true
-  register: traefik_dynamic_config
-
 # The Cloudflare token lives only here (#80). An Environment= line would put it
 # in the 0644 unit file, in --diff output, and in the generated
 # /run/systemd/generator/traefik.service, which any local user can read.
@@ -115,17 +107,22 @@
     - not ansible_check_mode
   tags: [molecule-notest]
 
+# After the gateway is read: the local dashboard's allowlist needs it.
+- name: Render traefik dynamic configuration
+  ansible.builtin.template:
+    src: dynamic_conf.yml.j2
+    dest: "{{ traefik_data_dir }}/conf.d/dynamic_conf.yml"
+    mode: "0600"
+  become: true
+  # May hold the dashboard's password hashes, also in the lines a diff removes.
+  diff: false
+  register: traefik_dynamic_config
+
 - name: Deploy traefik Quadlet container unit
   ansible.builtin.template:
     src: traefik.container.j2
     dest: /etc/containers/systemd/traefik.container
     mode: "0644"
-  vars:
-    # IPv4 gateway of proxy_network; empty when the network could not be read.
-    traefik_host_gateway: >-
-      {{ (traefik_proxy_network_info | default({})).stdout | default('[]', true) | from_json
-      | map(attribute='subnets', default=[]) | flatten
-      | map(attribute='gateway', default='') | select('search', '[.]') | first | default('') }}
   become: true
   register: traefik_unit
 

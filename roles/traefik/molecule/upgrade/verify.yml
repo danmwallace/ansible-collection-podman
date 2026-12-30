@@ -9,6 +9,7 @@
   hosts: molecule
   gather_facts: false
   vars:
+    traefik_upgrade_dashboard_user: "test:$apr1$molecule$v5VXOTVYE32TVpokoQl/N0"  # molecule-test-only: hash of a fake password
     traefik_upgrade_default_socket_proxy: "3.4@sha256:0467aabfeed03217eda01a041ac7b207d764370658c6f3e1d48a08cbe2d8204d"
     traefik_upgrade_rounds:
       # From 0.7.1: the token moves into traefik.env (#80) and Traefik moves
@@ -58,3 +59,33 @@
 
     - name: Check what the socket proxy lets Traefik do
       ansible.builtin.include_tasks: tasks/proxy_access.yml
+
+    # Last, since the final case turns the dashboard off (#116).
+    - name: Check who the running Traefik lets into the dashboard
+      ansible.builtin.include_tasks: tasks/dashboard.yml
+      loop:
+        - name: login required
+          enabled: true
+          local_port: true
+          users: ["{{ traefik_upgrade_dashboard_user }}"]
+          allowlist: ["0.0.0.0/0", "::/0"]
+          status: {anonymous: 401, login: 200}
+          local_status: {anonymous: 401, login: 200}
+        - name: client not on the allowlist, no local port
+          enabled: true
+          local_port: false
+          users: ["{{ traefik_upgrade_dashboard_user }}"]
+          allowlist: [192.0.2.0/24]
+          status: {anonymous: 403, login: 403}
+          local_status: {anonymous: -1, login: -1}
+        # The role's defaults: only the local port reaches the dashboard.
+        - name: dashboard off, local port on
+          enabled: false
+          local_port: true
+          users: []
+          allowlist: []
+          status: {anonymous: 404, login: 404}
+          local_status: {anonymous: 200, login: 200}
+      loop_control:
+        loop_var: traefik_upgrade_dashboard
+        label: "{{ traefik_upgrade_dashboard.name }}"
