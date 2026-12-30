@@ -7,6 +7,8 @@ and this collection adheres to [Semantic Versioning](https://semver.org/spec/v2.
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-30
+
 Upgrading takes the Traefik dashboard off 443, serves it on the host's `127.0.0.1:8081` instead, and restarts Traefik once, which briefly interrupts HTTPS for every routed service. Set `traefik_dashboard_via_hostname: true` to keep it on 443.
 
 ### Security
