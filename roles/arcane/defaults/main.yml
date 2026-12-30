@@ -3,11 +3,11 @@
 # 3.x only: the template uses the 3.x image name and ARCANE_ env names. Upgrading
 # from 2.x goes through v2.17.3 first; see the README.
 # renovate: datasource=docker depName=ghcr.io/getarcaneapp/manager
-arcane_version: v3.3.1
+arcane_version: v3.5.1
 # Tecnativa now publishes only floating tags (lts, latest, 3.4) rebuilt weekly, so the
 # tag is pinned to the multi-arch index digest; Renovate bumps the digest.
 # renovate: datasource=docker depName=ghcr.io/tecnativa/docker-socket-proxy
-arcane_socket_proxy_version: "3.4@sha256:0467aabfeed03217eda01a041ac7b207d764370658c6f3e1d48a08cbe2d8204d"
+arcane_socket_proxy_version: "3.4@sha256:4b1720d61e834edd1045a6ea10ed1695d86a61b9e84ea4a4fd07069298cc8fd2"
 arcane_hostname: arcane.example.com
 arcane_data_dir: /opt/podman/arcane
 # Bind-mounted at /app/data. Without it the image's anonymous volume is deleted on
