@@ -5,7 +5,7 @@ librechat_data_dir: /opt/podman/librechat
 librechat_port: 3080
 
 # LibreChat API
-librechat_api_image: ghcr.io/librechat-ai/librechat:v0.8.9
+librechat_api_image: ghcr.io/librechat-ai/librechat:v0.9.0
 librechat_mongo_uri: ""
 librechat_jwt_secret: ""
 librechat_jwt_refresh_secret: ""
@@ -34,7 +34,7 @@ librechat_vectordb_postgres_user: myuser
 librechat_vectordb_postgres_password: ""
 
 # RAG API
-librechat_ragapi_image: ghcr.io/danny-avila/librechat-rag-api-dev-lite:v0.9.2
+librechat_ragapi_image: ghcr.io/danny-avila/librechat-rag-api-dev-lite:v0.9.3
 
 # Optional Obsidian vault bind mount
 librechat_obsidian_mount_enabled: false
