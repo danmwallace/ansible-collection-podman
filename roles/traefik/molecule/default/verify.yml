@@ -43,6 +43,8 @@
           - "'Network=extra-test.network' in rendered.splitlines()"
           - "('PublishPort=' ~ traefik_https_bind_address ~ ':443:443') in rendered"
           - "'PublishPort=443:443' not in rendered"
+          # Converge publishes port 80 for the web entrypoint's redirect to HTTPS.
+          - "('PublishPort=' ~ traefik_https_bind_address ~ ':80:80') in rendered.splitlines()"
           # The token lives in traefik.env, never in the 0644, diff-able unit (#80).
           - "'test-token-not-for-production' not in rendered"
           - "'CF_DNS_API_TOKEN' not in rendered"
@@ -226,6 +228,11 @@
           - not static_conf.api.insecure
           - static_conf.entryPoints.traefik.address == ':8081'
           - _traefik_default_unit.content | b64decode | regex_findall('(?m)^PublishPort=.*8081.*$') == ['PublishPort=127.0.0.1:8081:8081']
+
+    - name: Assert port 80 is not published by default
+      ansible.builtin.assert:
+        that:
+          - _traefik_default_unit.content | b64decode | regex_findall('(?m)^PublishPort=.*:80$') == []
 
     - name: Read dynamic_conf.yml rendered with defaults
       ansible.builtin.slurp:
