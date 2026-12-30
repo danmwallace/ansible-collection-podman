@@ -19,6 +19,12 @@ traefik_socket_proxy_version: "3.4@sha256:4b1720d61e834edd1045a6ea10ed1695d86a61
 # narrow exposure, e.g. the LAN NIC on a dual-homed host.
 traefik_https_bind_address: "0.0.0.0"
 
+# Also publish port 80 on traefik_https_bind_address, so the web entrypoint's
+# permanent redirect to HTTPS is reachable from outside the container. Leave it
+# false when something upstream already redirects HTTP, or nothing should
+# answer on 80.
+traefik_http_redirect: false
+
 # Further Quadlet .network files Traefik joins, so it can reach a container kept
 # off proxy_network (e.g. hermes.network for a fenced agent). Each must exist
 # before Traefik's unit names it, or the Quadlet generator fails and Traefik

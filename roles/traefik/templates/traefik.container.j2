@@ -10,6 +10,10 @@ After=network-online.target traefik-socket-proxy.service
 Image=docker.io/library/traefik:{{ traefik_version }}
 ContainerName=traefik
 PublishPort={{ traefik_https_bind_address }}:443:443
+{% if traefik_http_redirect %}
+# Port 80 only answers with a permanent redirect to HTTPS (the web entrypoint).
+PublishPort={{ traefik_https_bind_address }}:80:80
+{% endif %}
 {% if traefik_dashboard_local_port %}
 PublishPort=127.0.0.1:8081:8081
 {% endif %}

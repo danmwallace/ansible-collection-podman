@@ -43,6 +43,7 @@ live reload.
 | `traefik_cloudflare_email` | str | yes | — | Cloudflare account email for the ACME DNS challenge (`CF_API_EMAIL` and the ACME account email). |
 | `traefik_cloudflare_api_token` | str | yes | — | Cloudflare DNS API token (`CF_DNS_API_TOKEN`, needs `Zone.DNS` write). **Supply from vault.** Rendered only into `{{ traefik_data_dir }}/traefik.env` (root, 0600). |
 | `traefik_https_bind_address` | str | no | `0.0.0.0` | Host address port 443 is published on. `0.0.0.0` (all interfaces) is for a public ingress; set a specific host address to narrow exposure. |
+| `traefik_http_redirect` | bool | no | `false` | Also publish port 80 on `traefik_https_bind_address`. The `web` entrypoint answers every request there with a permanent redirect to HTTPS, so `http://` links and browsers that try HTTP first reach the site. See [Published ports](#published-ports). |
 | `traefik_extra_networks` | list | no | `[]` | Further Quadlet `.network` files Traefik joins, to reach a container kept off `proxy_network` (e.g. `hermes.network` for a fenced agent). Each must exist before Traefik's unit names it, or the Quadlet generator fails and Traefik doesn't start, so run the role that creates it first (and, to undo, remove it from this list before removing the network). Give such a network a higher route metric than `proxy_network` so Traefik's own traffic keeps leaving through `proxy_network`. |
 | `traefik_socket_proxy_version` | str | no | `3.4@sha256:0467aabf…` | Image reference after `ghcr.io/tecnativa/docker-socket-proxy:` for the read-only socket proxy. A tag, or a tag plus its digest. The default pins the floating `3.4` tag to its multi-arch index digest, the same pin as `arcane_socket_proxy_version`; Renovate bumps the digest. |
 
@@ -124,11 +125,13 @@ first run after upgrading rewrites the unit and restarts Traefik once. That run'
 | Host bind | Container port | Purpose |
 | --- | --- | --- |
 | `{{ traefik_https_bind_address }}:443` (default `0.0.0.0:443`) | 443 | `websecure` entrypoint (HTTPS) |
+| `{{ traefik_https_bind_address }}:80` (only when `traefik_http_redirect` is `true`) | 80 | `web` entrypoint: permanent redirect to HTTPS |
 | `127.0.0.1:8081` | 8081 | `traefik` entrypoint: dashboard and API, loopback only (dropped when `traefik_dashboard_local_port` is `false`) |
 
-Port 80 is not published on the host; the `web` entrypoint's permanent redirect to
-`websecure` only applies to traffic that reaches the container. Publish port 80 if HTTP
-is not already redirected upstream.
+By default port 80 is not published on the host, so the `web` entrypoint's permanent
+redirect to `websecure` only applies to traffic that reaches the container, and
+`http://` requests are refused. Set `traefik_http_redirect: true` to publish it, unless
+HTTP is already redirected upstream.
 
 `traefik_https_bind_address` defaults to `0.0.0.0`, which publishes 443 on every
 interface: the LAN address, Podman bridges, and any VPN or NIC added later. Keep that

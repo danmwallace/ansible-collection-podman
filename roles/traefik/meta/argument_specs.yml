@@ -38,6 +38,12 @@ argument_specs:
         description:
           - Host address the HTTPS entrypoint (443) is published on.
           - 0.0.0.0 (all interfaces) is intended for a public ingress; set a specific host address to narrow exposure.
+      traefik_http_redirect:
+        type: bool
+        default: false
+        description:
+          - Also publish port 80 on traefik_https_bind_address, where the web entrypoint answers every request with a permanent redirect to HTTPS.
+          - Leave false when HTTP is already redirected upstream or nothing should answer on 80.
       traefik_extra_networks:
         type: list
         elements: str
