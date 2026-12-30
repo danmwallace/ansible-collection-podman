@@ -22,6 +22,11 @@
   ansible.builtin.command:
     argv: [podman, container, inspect, traefik, "--format={{ '{{' }}.State.StartedAt.Unix{{ '}}' }}"]
   register: traefik_upgrade_dashboard_started
+  # A socket-proxy restart takes Traefik down first and brings it back in its own
+  # systemd job, which the role does not wait for.
+  until: traefik_upgrade_dashboard_started is succeeded
+  retries: 30
+  delay: 1
   changed_when: false
 
 - name: "Wait up to 60s for it to list the containers ({{ traefik_upgrade_dashboard.name }})"
