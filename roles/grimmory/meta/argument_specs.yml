@@ -40,7 +40,7 @@ argument_specs:
       grimmory_db_image_tag:
         type: str
         # renovate: datasource=docker depName=docker.io/library/mariadb
-        default: "11.8.10"
+        default: "13.1.2"
         description: MariaDB image tag.
       grimmory_data_dir:
         type: str
